@@ -147,7 +147,11 @@ class VisionDetailNode(Node):
     def _on_raw(self, msg: Image):
         with self._lock:
             try:
-                self.latest_raw = np.array(msg.data, dtype=np.uint8).reshape((msg.height, msg.width, 3))
+                # Rows can be padded past width * 3, so slice by msg.step.
+                rows = np.frombuffer(bytes(msg.data), dtype=np.uint8).reshape((msg.height, msg.step))
+                img = rows[:, :msg.width * 3].reshape((msg.height, msg.width, 3))
+                # The drawing and detection code expects BGR.
+                self.latest_raw = img[:, :, ::-1].copy() if msg.encoding == 'rgb8' else img.copy()
                 self.raw_received = True
             except Exception as e:
                 self.get_logger().error(f'Image decode error: {e}')
