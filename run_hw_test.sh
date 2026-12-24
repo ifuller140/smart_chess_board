@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# Hardware Test Runner with proper ROS 2 environment and sudo permissions
+# Hardware Test Runner with proper ROS 2 environment
 #
 # Usage: ./run_hw_test.sh [args passed to test_runner.py]
 # Example: ./run_hw_test.sh --category gantry --subtest limits
 #
-# Requires passwordless sudo (recommended, e.g. via a sudoers NOPASSWD rule for
-# this command) or CHESS_SUDO_PASS set in the environment, since this needs to
+# Tests run as the current user. A root test process may not receive messages
+# from ROS nodes running as that user (this broke the clock button), so sudo is
+# used only when a test drives GPIO directly (servo, or --all) and
+# /dev/gpiomem isn't writable. That case requires passwordless sudo
+# (recommended, e.g. via a sudoers NOPASSWD rule for this command) or CHESS_SUDO_PASS set in the environment, since this needs to
 # run non-interactively when launched from chess_os.py's subprocess:
 #   export CHESS_SUDO_PASS=yourpassword
 
@@ -43,13 +46,28 @@ else
     echo "Continuing with underlay only..."
 fi
 
-echo "Running hardware tests with sudo (preserving environment)..."
+needs_sudo() {
+    [ -w /dev/gpiomem ] && return 1
+    case " $* " in
+        *" servo "*|*" --all "*|*" -a "*) return 0 ;;
+    esac
+    return 1
+}
+
+if needs_sudo "$@"; then
+    echo "Running hardware tests with sudo (preserving environment)..."
+    echo "NOTE: clock-button prompts may not register under sudo."
+    runner=(run_with_sudo)
+else
+    echo "Running hardware tests..."
+    runner=(env)
+fi
 echo ""
 
 # Pass PYTHONPATH, LD_LIBRARY_PATH, and the cancel-file killswitch path
 # (set by test_runner_node.py so a cancel request can reach this
 # root-owned subprocess despite sudo blocking a direct SIGTERM) explicitly.
-run_with_sudo \
+"${runner[@]}" \
     PYTHONPATH="$PYTHONPATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" \
     CHESS_HW_TEST_CANCEL_FILE="${CHESS_HW_TEST_CANCEL_FILE:-}" \
     python3 -m chess_hw_interface.testing.test_runner "$@"

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+- `run_hw_test.sh` no longer uses sudo unless a test drives GPIO directly (servo or `--all`) and `/dev/gpiomem` isn't writable; under sudo the clock button did not register
+- Camera hardware test reads frames from `/camera/image_raw/compressed` instead of opening the camera directly
+
 ### Added
 - `src/chess_ui/` — Chess OS converted from `code/chess_os.py` (a single 3,336-line file) into a real ROS package: `state.py`/`camera.py`/`ros_client.py`/`routes.py`/`app.py` + `templates/index.html`, installable via colcon (`ros2 run chess_ui chess_ui`), launchable from `full_system_launch.py`. All 41 routes and the ROS client node carried over unchanged. Live-verified on the Pi side-by-side against the old file before cutover: byte-identical index page, identical `/api/status` shape, identical hardware-test and calibration behavior (Step 4 of the Chess OS architecture initiative).
 - `chess_interfaces/action/RunHardwareTest` and a new `test_runner_node` in `chess_hw_interface`, exposed at `/hw_test/run` — ROS-native hardware test orchestration replacing Chess OS's in-process `_TestRunner` subprocess management. Live-verified on the Pi: full chain from `/api/tests/run` through the ROS action to `run_hw_test.sh` and back, feedback streamed line-by-line (Step 3 of the Chess OS architecture initiative).

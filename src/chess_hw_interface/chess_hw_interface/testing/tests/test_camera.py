@@ -8,7 +8,9 @@ Tests:
 3. Calibration image capture
 4. Board corner detection
 
-Supports both CSI cameras (via libcamera) and USB cameras (via OpenCV).
+Frames come from the running camera node's /camera/image_raw/compressed
+topic. The camera is not opened directly, because the camera node already
+holds it, so the full launch (or a camera node) must be running.
 """
 
 import time
@@ -30,7 +32,10 @@ class CameraTest(HardwareTest):
     """
     
     # Output directory for test images
-    OUTPUT_DIR = "/tmp/chess_camera_test"
+    # Under the home directory: a /tmp folder left by an earlier sudo run would
+    # be owned by root and not writable.
+    OUTPUT_DIR = os.path.expanduser("~/chess_camera_test")
+    FRAME_TOPIC = "/camera/image_raw/compressed"
     
     @property
     def name(self) -> str:
@@ -49,34 +54,46 @@ class CameraTest(HardwareTest):
             print(f"[ERROR] Failed to create output dir: {e}")
             return False
     
-    def _capture_image_opencv(self, output_path: str) -> bool:
-        """
-        Capture image using OpenCV (for USB cameras).
-        
-        Args:
-            output_path: Path to save the captured image
-            
-        Returns:
-            True if capture successful
-        """
+    def _save_frame(self, output_path: str, timeout: float = 10.0) -> bool:
+        """Wait for the next camera frame and save it to output_path."""
         if not OPENCV_AVAILABLE:
+            print("  [ERROR] OpenCV (cv2) is required to save frames")
             return False
-        
-        # Try common video device indices
-        for device_idx in [0, 1, 2]:
-            cap = cv2.VideoCapture(device_idx)
-            if cap.isOpened():
-                # Allow camera to warm up
-                time.sleep(0.5)
-                ret, frame = cap.read()
-                cap.release()
-                
-                if ret and frame is not None:
-                    cv2.imwrite(output_path, frame)
-                    return os.path.exists(output_path)
-        
-        return False
-    
+
+        import numpy as np
+        import rclpy
+        from rclpy.executors import SingleThreadedExecutor
+        from rclpy.qos import qos_profile_sensor_data
+        from sensor_msgs.msg import CompressedImage
+
+        frames = []
+        node = rclpy.create_node("test_camera_capture")
+        # Own executor: the test runner is already spinning the global one.
+        executor = SingleThreadedExecutor()
+        try:
+            node.create_subscription(
+                CompressedImage, self.FRAME_TOPIC, frames.append,
+                qos_profile_sensor_data)
+            executor.add_node(node)
+            deadline = time.time() + timeout
+            while not frames and time.time() < deadline:
+                executor.spin_once(timeout_sec=0.2)
+        finally:
+            executor.shutdown()
+            node.destroy_node()
+
+        if not frames:
+            print(f"  [ERROR] No frame on {self.FRAME_TOPIC} in {timeout:.0f} s.")
+            print("          Is the launch running? Restarting it may help.")
+            return False
+
+        img = cv2.imdecode(
+            np.frombuffer(bytes(frames[0].data), np.uint8), cv2.IMREAD_COLOR)
+        if img is None:
+            print("  [ERROR] Could not decode the camera frame")
+            return False
+        return cv2.imwrite(output_path, img)
+
     def get_steps(self) -> List[TestStep]:
         """Define test steps."""
         return [
@@ -128,60 +145,22 @@ class CameraTest(HardwareTest):
         ]
     
     def _check_camera(self) -> bool:
-        """Check if camera is available."""
-        print("  Checking camera connection...")
-        
-        # Check for CSI camera
-        csi_exists = os.path.exists("/dev/video0") or os.path.exists("/dev/video1")
-        
-        # Try libcamera
-        try:
-            result = os.system("libcamera-hello --list-cameras > /dev/null 2>&1")
-            libcamera_ok = (result == 0)
-        except:
-            libcamera_ok = False
-        
-        if csi_exists or libcamera_ok:
-            print("  Camera detected!")
-            return True
-        
-        # Check USB cameras
-        for i in range(4):
-            if os.path.exists(f"/dev/video{i}"):
-                print(f"  USB camera found at /dev/video{i}")
-                return True
-        
-        print("  [ERROR] No camera detected")
-        return False
-    
+        """Check that the camera node is delivering frames."""
+        print("  Checking camera feed...")
+        if not self._save_frame(os.path.join(self.OUTPUT_DIR, "connect.jpg")):
+            return False
+        print("  Camera feed detected!")
+        return True
+
     def _capture_test_image(self) -> bool:
         """Capture a test image."""
         print("  Capturing test image...")
-        
         output_path = os.path.join(self.OUTPUT_DIR, "test_capture.jpg")
-        
-        try:
-            # Try libcamera first (for Pi CSI camera)
-            result = os.system(f"libcamera-still -o {output_path} -t 1000 > /dev/null 2>&1")
-            
-            if result != 0 or not os.path.exists(output_path):
-                # Fallback to OpenCV for USB cameras
-                print("    libcamera failed, trying OpenCV...")
-                if not self._capture_image_opencv(output_path):
-                    print("  [ERROR] All capture methods failed")
-                    return False
-            
-            if os.path.exists(output_path):
-                print(f"  Image saved to: {output_path}")
-                return True
-            else:
-                print("  [ERROR] Capture failed")
-                return False
-                
-        except Exception as e:
-            print(f"  [ERROR] {e}")
+        if not self._save_frame(output_path):
             return False
-    
+        print(f"  Image saved to: {output_path}")
+        return True
+
     def _capture_calibration(self) -> bool:
         """Capture calibration images."""
         print("\n  CALIBRATION MODE")
@@ -204,14 +183,8 @@ class CameraTest(HardwareTest):
             if self.wait_for_clock_button(timeout=30.0):
                 output_path = os.path.join(calibration_dir, f"calibration_{images_captured + 1}.jpg")
                 
-                # Try libcamera first, fallback to OpenCV
-                result = os.system(f"libcamera-still -o {output_path} -t 500 > /dev/null 2>&1")
-                capture_ok = (result == 0 and os.path.exists(output_path))
-                
-                if not capture_ok:
-                    # Fallback to OpenCV for USB cameras
-                    capture_ok = self._capture_image_opencv(output_path)
-                
+                capture_ok = self._save_frame(output_path)
+
                 if capture_ok:
                     images_captured += 1
                     print(f"  Captured: {output_path}")
@@ -241,17 +214,10 @@ class CameraTest(HardwareTest):
         # Capture fresh image
         test_image = os.path.join(self.OUTPUT_DIR, "detection_test.jpg")
         
-        # Try libcamera first, fallback to OpenCV
-        result = os.system(f"libcamera-still -o {test_image} -t 500 > /dev/null 2>&1")
-        if result != 0 or not os.path.exists(test_image):
-            if not self._capture_image_opencv(test_image):
-                print("  [ERROR] Failed to capture image for detection")
-                return False
-        
-        if not os.path.exists(test_image):
+        if not self._save_frame(test_image):
             print("  [ERROR] Failed to capture image for detection")
             return False
-        
+
         # Load and process
         img = cv2.imread(test_image)
         if img is None:
