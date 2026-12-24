@@ -237,12 +237,19 @@ def _draw_grid(img: np.ndarray, color=GRID_COLOR, thickness=1):
         cv2.line(img, (0, x), (WARP_SIZE, x), color, thickness)
 
 
+def _has_display() -> bool:
+    """False over plain SSH, where opening an OpenCV window aborts the process."""
+    return bool(os.environ.get('DISPLAY'))
+
+
 def _print_remote_viewing_hint(test_name: str):
     """Print local viewing instructions."""
     print()
-    print('  ─── Local Viewing ────────────────────────────────────────')
-    print(f'  Displaying live on connected monitor: [{test_name}]')
-    print(f'  Press Ctrl+C or answer the prompt to advance.')
+    print('  ─── Viewing ──────────────────────────────────────────────')
+    if _has_display():
+        print(f'  Displaying live on connected monitor: [{test_name}]')
+    else:
+        print(f'  No display, so no window. Images are saved in {VISION_SAVE_DIR}')
     print('  ──────────────────────────────────────────────────────────')
     print()
 
@@ -280,8 +287,9 @@ class VisionDetailBase(HardwareTest):
 
     def teardown(self):
         try:
-            cv2.destroyAllWindows()
-            cv2.waitKey(1)
+            if _has_display():
+                cv2.destroyAllWindows()
+                cv2.waitKey(1)
         except Exception:
             pass
         try:
@@ -314,8 +322,9 @@ class VisionDetailBase(HardwareTest):
 
     def _publish_and_save(self, channel: str, image: np.ndarray) -> str:
         # Display directly on full-screen monitor using OpenCV highgui
-        cv2.imshow(f'Vision Debug: {channel}', image)
-        cv2.waitKey(200)  # Render frame and process UI events
+        if _has_display():
+            cv2.imshow(f'Vision Debug: {channel}', image)
+            cv2.waitKey(200)  # Render frame and process UI events
         return self._saver.save(image)
 
 

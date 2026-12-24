@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed
 - `run_hw_test.sh` no longer uses sudo unless a test drives GPIO directly (servo or `--all`) and `/dev/gpiomem` isn't writable; under sudo the clock button did not register
 - Vision corner/board/square tests decode camera frames with row padding (they reported no camera feed)
+- Vision corner/board/square tests no longer abort when there is no display (SSH or the Tests tab)
 - Camera hardware test reads frames from `/camera/image_raw/compressed` instead of opening the camera directly
 
 ### Added
