@@ -130,7 +130,7 @@ gantry_kinematics_node:
     square_size_mm: 25.0           # Size of one square — measure actual board
     board_origin_x_mm: 20.0        # X of a1 center from origin (left margin)
     board_origin_y_mm: 20.0        # Y of a1 center from origin (front margin)
-    x_max_mm: 300.0                # X travel distance to X limit switch
+    x_max_mm: 290.0                # X travel distance to X limit switch
     
     # Calibration
     steps_per_mm: 5.0              # Full-step baseline (calibrate on hardware)

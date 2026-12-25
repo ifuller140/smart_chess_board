@@ -134,6 +134,16 @@ if HAS_ROS:
             self._pending_camera_params = None
             self.create_timer(0.2, self._check_pending)
 
+            # motion_planner_node keeps calibration only in memory, so send
+            # the saved one again on every start.
+            with state._lock:
+                s = state._state
+                saved = ((s["calib_a1_x"], s["calib_a1_y"],
+                          (s["calib_sq_x"] + s["calib_sq_y"]) / 2.0)
+                         if s["calib_applied"] else None)
+            if saved:
+                self.request_motion_planner_params(*saved)
+
             # ── Action client for point-to-point gantry moves ─────────
             try:
                 from chess_interfaces.action import MoveGantry as _MGA

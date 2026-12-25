@@ -40,7 +40,7 @@ class GantryKinematicsNode(Node):
         self.declare_parameter('steps_per_mm', 5.0)
         self.declare_parameter('max_speed_mm_s', 60.0)
         self.declare_parameter('acceleration_mm_s2', 80.0)
-        self.declare_parameter('x_max_mm', 300.0)
+        self.declare_parameter('x_max_mm', 290.0)
         self.declare_parameter('y_max_mm', 280.0)
         self.declare_parameter('position_tolerance_mm', 1.5)
 
