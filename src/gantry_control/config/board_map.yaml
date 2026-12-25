@@ -64,9 +64,9 @@ motion_planner_node:
 gantry_kinematics_node:
   ros__parameters:
     # Physical gantry travel limits — must match homing_node's x_max_mm below;
-    # both are placeholder defaults pending physical measurement (Phase 4).
-    x_max_mm: 250.0              # Maximum X travel from origin
-    y_max_mm: 250.0              # Maximum Y travel from origin
+    # measured switch to hard stop: X 12.9 in (328 mm), Y 12.5 in (317 mm).
+    x_max_mm: 300.0              # Maximum X travel from origin
+    y_max_mm: 280.0              # Maximum Y travel from origin
     position_tolerance_mm: 1.5   # Arrival tolerance in mm
     steps_per_mm: 5.0            # CoreXY: 200 steps/rev ÷ 40mm/rev = 5 steps/mm
     max_speed_mm_s: 60.0
@@ -76,7 +76,7 @@ homing_node:
   ros__parameters:
     # Must match gantry_kinematics_node's x_max_mm above — this value is used
     # to drive back from the X limit switch to logical X=0 after homing.
-    x_max_mm: 250.0
+    x_max_mm: 300.0
     steps_per_mm: 5.0
 
 stepper_driver_node:

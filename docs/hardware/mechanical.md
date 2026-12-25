@@ -39,8 +39,8 @@ The gantry uses a CoreXY belt configuration for X/Y motion, with a servo-actuate
 | Frame outer width | 350mm | <!-- USER: verify --> |
 | Frame outer depth | 350mm | <!-- USER: verify --> |
 | Frame height | 100mm | <!-- USER: verify --> |
-| X-axis travel | 250mm | <!-- USER: verify --> |
-| Y-axis travel | 250mm | <!-- USER: verify --> |
+| X-axis travel | 300mm | Usable; 328mm from switch to hard stop | |
+| Y-axis travel | 280mm | Usable; 317mm from switch to hard stop | |
 | Z-axis travel | 15mm | Servo-actuated |
 | Board playing area | 200mm × 200mm | 25mm per square |
 

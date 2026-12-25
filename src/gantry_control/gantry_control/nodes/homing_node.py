@@ -99,14 +99,14 @@ class HomingNode(Node):
         self.declare_parameter('speed_slow_pct',    30)    # % for back-off
         self.declare_parameter('speed_prec_pct',    12)    # % for precision approach
         self.declare_parameter('backoff_steps',     200)   # steps to retreat after first contact
-        self.declare_parameter('max_homing_steps',  1500)  # fail-safe: 300 mm at 5 steps/mm
+        self.declare_parameter('max_homing_steps',  1750)  # fail-safe: 350 mm at 5 steps/mm
         self.declare_parameter('batch_size_fast',   25)    # steps per batch during fast approach
         self.declare_parameter('batch_size_prec',   4)     # steps per batch during precision (≈1mm)
 
         # ── Coordinate parameters ──────────────────────────────────────────
         # x_max_mm: physical X travel from origin (bottom-left) to X limit switch
         # Must match gantry_kinematics_node's x_max_mm — see board_map.yaml.
-        self.declare_parameter('x_max_mm',          250.0)
+        self.declare_parameter('x_max_mm',          300.0)
         self.declare_parameter('steps_per_mm',      5.0)
 
         # ── Read all parameters ────────────────────────────────────────────

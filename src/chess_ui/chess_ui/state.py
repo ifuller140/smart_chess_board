@@ -42,7 +42,7 @@ _BOARD_ORIGIN_X = 20.0    # mm: X of a1 center from origin (left margin)
 _BOARD_ORIGIN_Y = 20.0    # mm: Y of rank-1 center from origin (front margin)
 _SQUARE_MM      = 25.0    # mm per chess square
 _STEPS_PER_MM   = 5.0     # full-step mode, 20T pulley
-_X_MAX_MM       = 240.0   # mm: X limit switch position (right side, X home)
+_X_MAX_MM       = 300.0   # mm: X limit switch position (right side, X home)
 
 # ── Shared state ──────────────────────────────────────────────────────────────
 _lock = threading.Lock()

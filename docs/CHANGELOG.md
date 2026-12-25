@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed
 - Gantry tests receive `/stepper/status` and limit switch messages again; their spin thread clashed with the test runner's
 - Homing search limit (`max_homing_steps`) lowered from 50000 steps (10 m) to 1500
+- Gantry travel limits set from measurements: `x_max_mm` 300, `y_max_mm` 280; `max_homing_steps` raised to 1750 (35 cm) to cover them
 - `gantry/homing` test searches for the X switch in +X (it drove away from it), moves less blindly, and waits for each move to finish
 - `run_hw_test.sh` no longer uses sudo; under sudo the clock button did not register
 - Servo test uses the `/servo/*` and `/clock/hit` services instead of `RPi.GPIO`, which was not installed; its hard-coded clock positions did not match `pins.yaml`
