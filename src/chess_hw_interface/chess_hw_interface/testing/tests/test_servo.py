@@ -5,6 +5,10 @@ Servo Test Suite.
 Tests:
 1. Z-axis servo (gantry magnet lift)
 2. Clock servo (hits clock button after computer move)
+
+Calls the services of servo_node and clock_servo_node, so positions come from
+pins.yaml and no direct GPIO access or sudo is needed. The full launch (or
+both nodes and pigpiod) must be running.
 """
 
 import time
@@ -17,69 +21,66 @@ class ServoTest(HardwareTest):
     """
     Test both servos: Z-axis (gantry) and clock button.
     """
-    
-    # Servo pins (BCM)
-    Z_SERVO_PIN = 12      # Gantry Z-axis
-    CLOCK_SERVO_PIN = 18  # Clock button hitter
-    
-    # PWM settings
-    PWM_FREQUENCY = 50  # 50Hz for servos
-    
-    # Z-axis servo positions (duty cycle %, 50Hz software PWM)
-    # Calibrated via code/test_z_servo.py's interactive angle sweep:
-    # 170deg release (clear) / 145deg engage (drag), converted to duty
-    # cycle with the same 500-2500us / 0-180deg mapping as that script
-    # and src/chess_hw_interface/nodes/servo_node.py.
-    Z_UP_PWM = 11.94    # Release (170deg) — magnet clear of pieces
-    Z_DOWN_PWM = 10.56  # Engage (145deg) — magnet drags a piece
-    
-    # Clock servo positions (duty cycle %)
-    # USER_ATTENTION: Calibrate these values for your clock button
-    CLOCK_REST_PWM = 2.5   # Away from button
-    CLOCK_HIT_PWM = 7.5    # Pressing button
-    
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self._z_pwm = None
-        self._clock_pwm = None
-    
+
     @property
     def name(self) -> str:
         return "Servo"
-    
+
     @property
     def description(self) -> str:
-        return "Test Z-axis and clock button servos"
-    
+        return "Test Z-axis and clock button servos via ROS services"
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._node = None
+        self._executor = None
+        self._engaged = False
+
     def setup(self) -> bool:
-        """Setup PWM for servos."""
-        if self.gpio is None:
-            raise RuntimeError("GPIO interface required - hardware must be connected")
-        
-        try:
-            import RPi.GPIO as GPIO
-            
-            GPIO.setup(self.Z_SERVO_PIN, GPIO.OUT)
-            GPIO.setup(self.CLOCK_SERVO_PIN, GPIO.OUT)
-            
-            self._z_pwm = GPIO.PWM(self.Z_SERVO_PIN, self.PWM_FREQUENCY)
-            self._clock_pwm = GPIO.PWM(self.CLOCK_SERVO_PIN, self.PWM_FREQUENCY)
-            
-            self._z_pwm.start(0)
-            self._clock_pwm.start(0)
-            
-            return True
-        except Exception as e:
-            print(f"[ERROR] Servo setup failed: {e}")
-            return False
-    
+        """Create a node with its own executor for the service calls."""
+        import rclpy
+        from rclpy.executors import SingleThreadedExecutor
+
+        self._node = rclpy.create_node("servo_test_node")
+        # Own executor: the test runner is already spinning the global one.
+        self._executor = SingleThreadedExecutor()
+        self._executor.add_node(self._node)
+        return True
+
     def teardown(self):
-        """Stop PWM."""
-        if self._z_pwm:
-            self._z_pwm.stop()
-        if self._clock_pwm:
-            self._clock_pwm.stop()
-    
+        """Release the magnet if a failure left it engaged, then clean up."""
+        if self._engaged:
+            self._call("/servo/release")
+        if self._executor is not None:
+            self._executor.shutdown()
+            self._executor = None
+        if self._node is not None:
+            self._node.destroy_node()
+            self._node = None
+
+    def _call(self, service: str, timeout: float = 5.0) -> bool:
+        """Call a std_srvs/Trigger service and return whether it succeeded."""
+        from std_srvs.srv import Trigger
+
+        client = self._node.create_client(Trigger, service)
+        try:
+            if not client.wait_for_service(timeout_sec=timeout):
+                print(f"  [ERROR] {service} is not available. Is the launch running?")
+                return False
+            future = client.call_async(Trigger.Request())
+            deadline = time.time() + timeout
+            while not future.done() and time.time() < deadline:
+                self._executor.spin_once(timeout_sec=0.1)
+            if not future.done():
+                print(f"  [ERROR] {service} did not answer in {timeout:.0f} s")
+                return False
+            result = future.result()
+            if not result.success:
+                print(f"  [ERROR] {service}: {result.message}")
+            return result.success
+        finally:
+            self._node.destroy_client(client)
+
     def get_steps(self) -> List[TestStep]:
         """Define test steps."""
         return [
@@ -94,7 +95,7 @@ class ServoTest(HardwareTest):
                 success_message="Z OK?",
                 failure_message="Z FAIL"
             ),
-            
+
             # Confirm Z-axis
             TestStep(
                 name="Confirm Z-Axis",
@@ -106,7 +107,7 @@ class ServoTest(HardwareTest):
                 success_message="Z CONF",
                 failure_message="Z BAD"
             ),
-            
+
             # Clock servo test
             TestStep(
                 name="Clock Servo Test",
@@ -118,7 +119,7 @@ class ServoTest(HardwareTest):
                 success_message="CLK OK?",
                 failure_message="CLK FAIL"
             ),
-            
+
             # Confirm clock servo
             TestStep(
                 name="Confirm Clock Servo",
@@ -131,42 +132,22 @@ class ServoTest(HardwareTest):
                 failure_message="CLK BAD"
             ),
         ]
-    
-    def _set_servo(self, pwm, duty_cycle: float):
-        """Set servo position via PWM duty cycle."""
-        if pwm is None:
-            raise RuntimeError("PWM not initialized - hardware must be connected")
-        
-        pwm.ChangeDutyCycle(duty_cycle)
-        time.sleep(0.5)  # Wait for servo to reach position
-        pwm.ChangeDutyCycle(0)  # Stop sending signal
-    
+
     def _test_z_servo(self) -> bool:
-        """Test Z-axis servo movement."""
-        print("  Moving Z-servo to UP position...")
-        self._set_servo(self._z_pwm, self.Z_UP_PWM)
-        time.sleep(0.5)
-        
-        print("  Moving Z-servo to DOWN position...")
-        self._set_servo(self._z_pwm, self.Z_DOWN_PWM)
-        time.sleep(0.5)
-        
-        print("  Moving Z-servo back to UP position...")
-        self._set_servo(self._z_pwm, self.Z_UP_PWM)
-        
+        """Engage the magnet, then release it."""
+        print("  Engaging magnet...")
+        self._engaged = True
+        if not self._call("/servo/engage"):
+            return False
+        time.sleep(1.0)
+
+        print("  Releasing magnet...")
+        if not self._call("/servo/release"):
+            return False
+        self._engaged = False
         return True
-    
+
     def _test_clock_servo(self) -> bool:
-        """Test clock button servo."""
-        print("  Moving clock servo to REST position...")
-        self._set_servo(self._clock_pwm, self.CLOCK_REST_PWM)
-        time.sleep(0.5)
-        
-        print("  Moving clock servo to HIT position (pressing button)...")
-        self._set_servo(self._clock_pwm, self.CLOCK_HIT_PWM)
-        time.sleep(0.3)  # Brief press
-        
-        print("  Moving clock servo back to REST...")
-        self._set_servo(self._clock_pwm, self.CLOCK_REST_PWM)
-        
-        return True
+        """Press the clock button once."""
+        print("  Pressing the clock button...")
+        return self._call("/clock/hit")

@@ -413,7 +413,14 @@ def main() -> int:
     
     # Spin monitor in background
     import threading
-    monitor_thread = threading.Thread(target=lambda: rclpy.spin(monitor_node), daemon=True)
+    def spin_monitor():
+        from rclpy.executors import ExternalShutdownException
+        try:
+            rclpy.spin(monitor_node)
+        except ExternalShutdownException:
+            pass
+
+    monitor_thread = threading.Thread(target=spin_monitor, daemon=True)
     monitor_thread.start()
 
     if args.mock:
@@ -481,10 +488,12 @@ def main() -> int:
         return 0 if all(r == TestResult.PASSED for r in results.values()) else 1
     finally:
         gpio.cleanup()
-        monitor_node.destroy_node()
+        # Stop the spin thread before the interpreter exits; leaving it running
+        # aborted the process and turned passing runs into failures.
         if rclpy.ok():
-            if rclpy.ok():
-                rclpy.shutdown()
+            rclpy.shutdown()
+        monitor_thread.join(timeout=5.0)
+        monitor_node.destroy_node()
 
 
 if __name__ == '__main__':

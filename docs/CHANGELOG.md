@@ -7,9 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Fixed
-- `run_hw_test.sh` no longer uses sudo unless a test drives GPIO directly (servo or `--all`) and `/dev/gpiomem` isn't writable; under sudo the clock button did not register
-- Vision corner/board/square tests decode camera frames with row padding (they reported no camera feed)
-- Vision corner/board/square tests no longer abort when there is no display (SSH or the Tests tab)
+- `run_hw_test.sh` no longer uses sudo; under sudo the clock button did not register
+- Servo test uses the `/servo/*` and `/clock/hit` services instead of `RPi.GPIO`, which was not installed; its hard-coded clock positions did not match `pins.yaml`
+- Test runner stops its spin thread before exiting, to fix an abort after tests finished
 - `vision/board` and `vision/squares` no longer paint over the warped camera image with solid squares
 - Camera hardware test reads frames from `/camera/image_raw/compressed` instead of opening the camera directly
 
