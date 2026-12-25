@@ -73,8 +73,6 @@ CORNER_LABELS = ['TL', 'TR', 'BR', 'BL']
 
 GRID_COLOR         = (200, 200, 200)   # Light gray
 HIGHLIGHT_COLOR    = (  0, 215, 255)   # Gold
-EMPTY_SQ_DARK      = ( 90,  60,  30)   # Dark square (BGR)
-EMPTY_SQ_LIGHT     = (230, 200, 160)   # Light square (BGR)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -494,22 +492,13 @@ class BoardDetectionTest(VisionDetailBase):
         return img
 
     def _annotate_warped_grid(self, img: np.ndarray) -> np.ndarray:
-        # Draw alternating square colors
+        # Label each square without filling it, so the camera image stays visible
         for row in range(8):
             for col in range(8):
-                is_light = (row + col) % 2 == 0
-                color    = EMPTY_SQ_LIGHT if is_light else EMPTY_SQ_DARK
-                x1, y1   = col * SQ_PX, row * SQ_PX
-                cv2.rectangle(img, (x1, y1), (x1 + SQ_PX, y1 + SQ_PX), color, -1)
-
-                # Square name in center
-                sq = _square_name(row, col)
-                tx = x1 + SQ_PX // 2 - 10
-                ty = y1 + SQ_PX // 2 + 5
-                cv2.putText(img, sq, (tx, ty),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.32,
-                            (180, 180, 180) if is_light else (220, 220, 220),
-                            1, cv2.LINE_AA)
+                x1, y1 = col * SQ_PX, row * SQ_PX
+                _label(img, _square_name(row, col),
+                       (x1 + SQ_PX // 2 - 8, y1 + SQ_PX // 2 + 5),
+                       (255, 255, 255), scale=0.32)
 
         # Grid lines
         _draw_grid(img, GRID_COLOR, thickness=1)
@@ -629,25 +618,19 @@ class SquareMappingTest(VisionDetailBase):
     ) -> np.ndarray:
         for row in range(8):
             for col in range(8):
-                is_light = (row + col) % 2 == 0
-                bg       = EMPTY_SQ_LIGHT if is_light else EMPTY_SQ_DARK
                 sq       = _square_name(row, col)
                 x1, y1   = col * SQ_PX, row * SQ_PX
                 x2, y2   = x1 + SQ_PX, y1 + SQ_PX
 
-                cv2.rectangle(img, (x1, y1), (x2, y2), bg, -1)
-
                 if sq == highlight:
                     cv2.rectangle(img, (x1 + 2, y1 + 2), (x2 - 2, y2 - 2),
-                                  HIGHLIGHT_COLOR, -1)
+                                  HIGHLIGHT_COLOR, 3)
                     _label(img, sq,
                            (x1 + SQ_PX//2 - 10, y1 + SQ_PX//2 + 5),
-                           (0, 0, 0), scale=0.65, thickness=2, bg=False)
+                           HIGHLIGHT_COLOR, scale=0.65, thickness=2)
                 else:
-                    txt_col = (80, 50, 20) if is_light else (200, 200, 200)
-                    cv2.putText(img, sq,
-                                (x1 + 4, y1 + SQ_PX//2 + 5),
-                                cv2.FONT_HERSHEY_SIMPLEX, 0.32, txt_col, 1, cv2.LINE_AA)
+                    _label(img, sq, (x1 + 4, y1 + SQ_PX//2 + 5),
+                           (255, 255, 255), scale=0.32)
 
         _draw_grid(img, GRID_COLOR, 1)
 
