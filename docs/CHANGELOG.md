@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Fixed
+- Gantry tests receive `/stepper/status` and limit switch messages again; their spin thread clashed with the test runner's
 - Homing search limit (`max_homing_steps`) lowered from 50000 steps (10 m) to 1500
 - `gantry/homing` test searches for the X switch in +X (it drove away from it), moves less blindly, and waits for each move to finish
 - `run_hw_test.sh` no longer uses sudo; under sudo the clock button did not register

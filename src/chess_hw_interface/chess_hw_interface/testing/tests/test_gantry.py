@@ -165,10 +165,16 @@ class GantryTestBase(HardwareTest):
             return False
 
     def _spin(self):
+        # Own executor: the test runner is already spinning the global one, so
+        # rclpy.spin() here failed and no status or limit messages arrived.
+        from rclpy.executors import SingleThreadedExecutor
+        executor = SingleThreadedExecutor()
+        executor.add_node(self._node)
         try:
-            rclpy.spin(self._node)
-        except Exception:
-            pass
+            executor.spin()
+        except Exception as exc:
+            if rclpy.ok():
+                print(f'[ERROR] Gantry test listener stopped: {exc}')
 
     def teardown(self):
         if self._node:
