@@ -138,3 +138,22 @@ To start working on an area, adopt a **Persona**:
 - **"I am the Chess OS Agent"**: work in `src/chess_ui/` (Flask routes/ROS client/templates) — the architecture consolidation is done, so this is now normal feature/bugfix work, not a rework initiative.
 
 _Last Updated: 2026-07-09_
+
+
+## Bench session 2026-12-24 (branch `V2.0`)
+
+**Verified on the real board:** camera feed, clock button, both servos, limit switches, manual board corners (camera sits on the rank 8 side, so handles are rotated 180 degrees), frame-diff change detection, both motors, all four move directions, real `/gantry/home`.
+
+**Hardware facts**
+- The gantry is an H-bot, not CoreXY. The motor equations are the same. The two motor plugs were swapped to un-mirror X.
+- A4988 sense resistors are R100; Vref set to 0.33 V on one driver (confirm the other).
+- Switches and clock displays are powered from 3.3V (moved off 5V).
+- Motor supply is a 12 V 2000 mAh NiMH pack; the gantry stalls when it runs low (seen at 9 V).
+
+**Open, in order**
+1. X limit switch clicks too late: wire holders hit the side wall first. Move the trigger point inward. Do not run the full launch with motor power on until fixed (it homes on start and retries forever).
+2. Measure X and Y travel (X is roughly 33-38 cm), then update `x_max_mm` in `board_map.yaml`, `gantry_kinematics_node` and Chess OS, and recheck `max_homing_steps` (1500 = 30 cm).
+3. Calibrate a1/h8 in the Chess OS Gantry tab; check it survives a restart.
+4. `gantry/homing` test trips `gpio_watchdog_node` (limit hit while stepper moving). Use `/gantry/home` instead.
+5. `magnet`, `clock/integration`, `manual`, `square_nav` and `calibrate` tests spin on the global executor, as the gantry tests did.
+6. `homing_node` and `stepper_driver_node` both died once during a full launch; cause not found.

@@ -134,9 +134,9 @@ limit_switch_node:
 
 | Switch | BCM | Pull | Active State |
 |--------|-----|------|--------------|
-| X-MIN | 10 | PUD_DOWN | HIGH when pressed (5V through switch) |
-| Y-MIN | 9 | PUD_DOWN | HIGH when pressed (5V through switch) |
-| Clock | 15 | PUD_DOWN | HIGH when pressed (5V through switch) |
+| X-MIN | 10 | PUD_DOWN | HIGH when pressed (3.3V through switch) |
+| Y-MIN | 9 | PUD_DOWN | HIGH when pressed (3.3V through switch) |
+| Clock | 15 | PUD_DOWN | HIGH when pressed (3.3V through switch) |
 
 ### Clock Display (7-Segment)
 ```yaml

@@ -322,11 +322,11 @@ Side View:
 ### Wiring (Using Normally Open — Active HIGH)
 ```
 Switch          Pi GPIO
-  COM ─────────── 5V
+  COM ─────────── 3.3V
   NO  ─────────── GPIO pin (with internal pull-down enabled)
 ```
 
-When switch is pressed: GPIO reads HIGH (5V through switch)
+When switch is pressed: GPIO reads HIGH (3.3V through switch)
 When switch is released: GPIO reads LOW (pulled down)
 
 ### Positions

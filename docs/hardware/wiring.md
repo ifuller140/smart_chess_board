@@ -160,12 +160,12 @@ The piece-pickup magnet is a **permanent magnet**, not an electromagnet — it h
 
 ## Limit Switch Wiring
 
-Limit switches are wired as **active HIGH** — when pressed, 5V flows through the switch to the GPIO pin.
+Limit switches are wired as **active HIGH** — when pressed, 3.3V flows through the switch to the GPIO pin. **Never use 5V: Pi GPIO pins are not 5V tolerant.**
 
 ```
     RASPBERRY PI              LIMIT SWITCH
     ┌──────────┐              ┌──────┐
-    │          │              │ COM ─┼──── 5V
+    │          │              │ COM ─┼──── 3.3V
     │  GPIO 10 ─┼──────────────┼─ NO  │
     │          │              │ NC   │ (not used)
     │   GND ───┼──────────────┼──────┘
@@ -175,7 +175,7 @@ Limit switches are wired as **active HIGH** — when pressed, 5V flows through t
     Configuration: pull-down resistor (internal PUD_DOWN)
     
     Switch open:   GPIO reads LOW  (0) — pulled down
-    Switch closed: GPIO reads HIGH (1) — 5V through switch
+    Switch closed: GPIO reads HIGH (1) — 3.3V through switch
 ```
 
 Repeat for all three limit switches (X-MIN, Y-MIN, CLOCK).
