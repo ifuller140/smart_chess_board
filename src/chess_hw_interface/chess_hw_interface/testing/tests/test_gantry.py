@@ -73,6 +73,8 @@ class GantryTestNode(Node):
         msg.x = float(steps_a)
         msg.y = float(steps_b)
         msg.z = float(speed_pct)
+        # Don't let wait_for_idle() accept the IDLE left from the previous move.
+        self.status = 'SENT'
         self.cmd_pub.publish(msg)
 
     def send_velocity(self, vx: float, vy: float):
@@ -548,29 +550,29 @@ class GantryHomingTest(GantryTestBase):
         ]
 
     def _move_center(self) -> bool:
-        print('  Moving toward center (600 steps +X, +Y)...')
-        self._move_x(600, 40)
-        self._move_y(600, 40)
+        print('  Moving away from the switches (200 steps -X, +Y)...')
+        self._move_x(-200, 40)
+        self._move_y(200, 40)
         return True
 
     def _home_x(self) -> bool:
-        print('  Approaching X limit (-X direction)...')
-        for _ in range(100):
+        print('  Approaching X limit (+X direction, right side)...')
+        for _ in range(30):  # 30 x 50 = 1500 steps at most
             if self._read_x_limit():
                 print('  X limit triggered!')
                 return True
-            self._move_x(-50, 25)
+            self._move_x(50, 25)
         print('  WARNING: X limit not triggered after max steps')
         return False
 
     def _backoff_x(self) -> bool:
         print('  Backing off X...')
-        self._move_x(200, 20)
+        self._move_x(-200, 20)
         return not self._read_x_limit()
 
     def _home_y(self) -> bool:
         print('  Approaching Y limit (-Y direction)...')
-        for _ in range(100):
+        for _ in range(30):  # 30 x 50 = 1500 steps at most
             if self._read_y_limit():
                 print('  Y limit triggered!')
                 return True

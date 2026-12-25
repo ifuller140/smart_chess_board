@@ -99,7 +99,7 @@ class HomingNode(Node):
         self.declare_parameter('speed_slow_pct',    30)    # % for back-off
         self.declare_parameter('speed_prec_pct',    12)    # % for precision approach
         self.declare_parameter('backoff_steps',     200)   # steps to retreat after first contact
-        self.declare_parameter('max_homing_steps',  50000) # fail-safe step limit
+        self.declare_parameter('max_homing_steps',  1500)  # fail-safe: 300 mm at 5 steps/mm
         self.declare_parameter('batch_size_fast',   25)    # steps per batch during fast approach
         self.declare_parameter('batch_size_prec',   4)     # steps per batch during precision (≈1mm)
 

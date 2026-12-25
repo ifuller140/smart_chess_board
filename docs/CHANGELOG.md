@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Fixed
+- Homing search limit (`max_homing_steps`) lowered from 50000 steps (10 m) to 1500
+- `gantry/homing` test searches for the X switch in +X (it drove away from it), moves less blindly, and waits for each move to finish
 - `run_hw_test.sh` no longer uses sudo; under sudo the clock button did not register
 - Servo test uses the `/servo/*` and `/clock/hit` services instead of `RPi.GPIO`, which was not installed; its hard-coded clock positions did not match `pins.yaml`
 - Test runner stops its spin thread before exiting, to fix an abort after tests finished
