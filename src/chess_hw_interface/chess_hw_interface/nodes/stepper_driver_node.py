@@ -173,11 +173,12 @@ class StepperDriverNode(Node):
         # Reset to zero on homing; updated continuously during motion.
         self._pos_steps_a = 0          # signed motor A step accumulator
         self._pos_steps_b = 0          # signed motor B step accumulator
+        self._frac_a = 0.0             # part-steps carried to the next tick
+        self._frac_b = 0.0
         # CoreXY: pos_x_steps = (A - B) / 2,  pos_y_steps = (A + B) / 2
         # steps_per_mm calibration — overridden by pins.yaml if present
         self.declare_parameter('steps_per_mm', 5.0)
         self._steps_per_mm = float(self.get_parameter('steps_per_mm').value)
-        self._last_pose_publish = 0.0  # throttle pose publishes to ~10Hz
 
         # Wave ID tracking — used by velocity tick to delete old waves
         # without calling wave_clear() (which would abort in-progress DMA)
@@ -371,6 +372,7 @@ class StepperDriverNode(Node):
             self._current_vel_y = 0.0
             if self._moving:
                 self._moving = False
+                self._publish_pose()  # final position, after the last step
                 self._idle_since = time.time()
                 self.status_pub.publish(String(data='IDLE'))
             # Disable motors after 2 seconds idle (if not holding torque)
@@ -385,15 +387,17 @@ class StepperDriverNode(Node):
         vel_a = vel_x + vel_y
         vel_b = vel_y - vel_x
 
-        # How many steps this tick?
-        steps_a_float = vel_a * dt
-        steps_b_float = vel_b * dt
-
-        steps_a = int(round(steps_a_float))
-        steps_b = int(round(steps_b_float))
+        # How many steps this tick? Carry the part-steps over so slow speeds
+        # and shallow angles are not rounded away.
+        self._frac_a += vel_a * dt
+        self._frac_b += vel_b * dt
+        steps_a = int(self._frac_a)
+        steps_b = int(self._frac_b)
 
         if steps_a == 0 and steps_b == 0:
             return
+        self._frac_a -= steps_a
+        self._frac_b -= steps_b
 
         if not self._moving:
             self._moving = True
@@ -401,37 +405,22 @@ class StepperDriverNode(Node):
 
         self._enable_motors()
 
-        # Set directions — INVERTED per user's hardware
-        # (positive step count → DIR pin LOW for this hardware layout)
-        self.pi.write(self.motorA_dir, 0 if steps_a >= 0 else 1)
-        self.pi.write(self.motorB_dir, 0 if steps_b >= 0 else 1)
-        time.sleep(self.dir_setup_us / 1_000_000)
+        # Count steps only once they have actually been queued
+        if self._send_tick_wave(steps_a, steps_b, dt):
+            self._pos_steps_a += steps_a
+            self._pos_steps_b += steps_b
+            self._publish_pose()
 
+    def _send_tick_wave(self, steps_a: int, steps_b: int, dt: float) -> bool:
+        """Send one velocity tick's steps as a DMA wave. True if queued."""
         abs_a = abs(steps_a)
         abs_b = abs(steps_b)
-
-        # Accumulate signed steps for position tracking
-        self._pos_steps_a += steps_a
-        self._pos_steps_b += steps_b
-
-        # Publish pose at ~10Hz (every ~5 ticks at 50ms)
-        now = time.time()
-        if now - self._last_pose_publish >= 0.1:
-            self._publish_pose()
-            self._last_pose_publish = now
-
-        # For velocity ticks, steps are small enough to use a simple wave
-        # (no acceleration needed within a single tick)
-        self._send_tick_wave(abs_a, abs_b, speed)
-
-    def _send_tick_wave(self, abs_a: int, abs_b: int, speed: float):
-        """Generate a small DMA wave for one velocity tick."""
         max_steps = max(abs_a, abs_b)
         if max_steps == 0:
-            return
+            return False
 
-        # Calculate delay from current speed
-        delay_us = max(100, int(1_000_000 / max(speed, 1.0)))
+        # Spread the steps over one tick, so the wave ends as the next is due
+        delay_us = max(100, int(dt * 1_000_000 / max_steps))
 
         # Bresenham for this small batch
         step_plan = []
@@ -452,15 +441,12 @@ class StepperDriverNode(Node):
                 step_plan.append((do_a, do_b))
 
         if not step_plan:
-            return
+            return False
 
         wait_us = max(1, delay_us - self.step_pulse_us)
 
-        # Build a single wave for all steps in this tick.
-        # IMPORTANT: We do NOT call wave_clear() here because that would
-        # abort any in-progress DMA wave from the previous tick.
-        # Instead we track the previous tick's wave IDs and delete them
-        # individually AFTER the new wave is queued.
+        # Build the new waves while the previous tick's are still sending.
+        # No wave_clear() here: that would abort the one in progress.
         patterns = set(step_plan)
         new_wave_ids = []
 
@@ -482,7 +468,8 @@ class StepperDriverNode(Node):
                 ])
                 wid = self.pi.wave_create()
                 if wid < 0:
-                    return  # Silently fail on resource exhaustion
+                    self.get_logger().warn(f'wave_create failed ({wid})')
+                    return False
                 pattern_to_wid[(do_a, do_b)] = wid
                 new_wave_ids.append(wid)
 
@@ -507,31 +494,43 @@ class StepperDriverNode(Node):
                 else:
                     chain.extend([255, 0, wid, 255, 1, c & 0xFF, (c >> 8) & 0xFF])
 
+            # Starting a chain while the last one is still sending cuts it
+            # off and loses steps, and the DIR pins must not change under it
+            while self.pi.wave_tx_busy():
+                if self.emergency_stop:
+                    break
+                time.sleep(0.0005)
+            if self.emergency_stop:
+                for wid in new_wave_ids:
+                    self.pi.wave_delete(wid)
+                return False
+
+            # Set directions — INVERTED per user's hardware
+            # (positive step count → DIR pin LOW for this hardware layout)
+            self.pi.write(self.motorA_dir, 0 if steps_a >= 0 else 1)
+            self.pi.write(self.motorB_dir, 0 if steps_b >= 0 else 1)
+            time.sleep(self.dir_setup_us / 1_000_000)
+
             self.pi.wave_chain(chain)
 
-            # Delete the PREVIOUS tick's waves now that the new chain
-            # is queued in DMA. We do NOT wait for the previous wave to
-            # finish — the new chain seamlessly follows it in DMA.
-            # The previous waves are now safe to delete (they're already
-            # being executed from DMA memory, not from the wave pool).
+            # The previous tick's waves have finished, so they can be freed
             for old_wid in self._prev_tick_wave_ids:
                 try:
                     self.pi.wave_delete(old_wid)
                 except Exception:
                     pass
             self._prev_tick_wave_ids = new_wave_ids
+            return True
 
-            # Do NOT wait here — we return immediately so the tick
-            # handler isn't blocked for the full wave duration.
-            # The next tick's wave_add_generic will queue behind this one.
-
-        except Exception:
+        except Exception as e:
             # On any error, clean up the waves we just created
+            self.get_logger().warn(f'Step wave failed: {e}')
             for wid in new_wave_ids:
                 try:
                     self.pi.wave_delete(wid)
                 except Exception:
                     pass
+            return False
 
     @staticmethod
     def _ramp_toward(current: float, target: float, max_delta: float) -> float:
