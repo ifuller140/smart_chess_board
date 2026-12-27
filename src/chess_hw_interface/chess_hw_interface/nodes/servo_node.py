@@ -42,8 +42,8 @@ class ServoNode(Node):
 
         # Parameters
         self.declare_parameter('servo_pin', 12)
-        self.declare_parameter('engage_angle_deg', 145.0)   # Drag position — magnet actuates piece
-        self.declare_parameter('release_angle_deg', 170.0)  # Clear position — no piece interaction
+        self.declare_parameter('engage_angle_deg', 170.0)   # Drag position — magnet actuates piece
+        self.declare_parameter('release_angle_deg', 135.0)  # Clear position — no piece interaction
         self.declare_parameter('movement_time', 0.5)
 
         self.servo_pin = self.get_parameter('servo_pin').value

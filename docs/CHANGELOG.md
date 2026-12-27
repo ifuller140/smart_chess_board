@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+- Magnet servo replaced and its direction flipped (higher angle is now down): engage 170, release 135
+- `code/test_z_servo.py` can now step the angle, cycle, hold, ramp and use hardware PWM
+
 ### Fixed
 - Gantry tests receive `/stepper/status` and limit switch messages again; their spin thread clashed with the test runner's
 - Homing search limit (`max_homing_steps`) lowered from 50000 steps (10 m) to 1500

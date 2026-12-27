@@ -8,9 +8,9 @@ Launches ALL nodes for a complete game session in dependency order:
   Layer 4: Chess Logic         (engine/clock/game manager)
 
 Usage:
-  ros2 launch smart_chess_board full_system_launch.py
-  ros2 launch smart_chess_board full_system_launch.py engine_path:=/path/to/stockfish
-  ros2 launch smart_chess_board full_system_launch.py use_picamera2:=False time_per_player_s:=300.0
+  ros2 launch src/launch/full_system_launch.py
+  ros2 launch src/launch/full_system_launch.py engine_path:=/path/to/stockfish
+  ros2 launch src/launch/full_system_launch.py use_picamera2:=False time_per_player_s:=300.0
 
 Prerequisites:
   sudo pigpiod

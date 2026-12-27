@@ -136,8 +136,8 @@ Chess OS's Flask app itself isn't a ROS node, but `chess_ui` is a proper ROS 2 (
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `servo_pin` | int | 12 | BCM pin for PWM signal |
-| `engage_angle_deg` | float | 145.0 | Servo angle for drag position |
-| `release_angle_deg` | float | 170.0 | Servo angle for clear position |
+| `engage_angle_deg` | float | 170.0 | Servo angle for drag position |
+| `release_angle_deg` | float | 135.0 | Servo angle for clear position |
 | `movement_time` | float | 0.5 | Wait time after movement (s) |
 
 Angles calibrated on real hardware via `code/test_z_servo.py`'s interactive sweep.
@@ -543,6 +543,6 @@ python3 -m chess_hw_interface.testing.test_runner --test clock_integration # Clo
 python3 -m chess_hw_interface.testing.test_runner --test magnet           # Magnet servo
 
 # Full system
-ros2 launch smart_chess_board full_system_launch.py
-ros2 launch smart_chess_board full_system_launch.py use_picamera2:=False think_time:=1.0
+ros2 launch src/launch/full_system_launch.py
+ros2 launch src/launch/full_system_launch.py use_picamera2:=False think_time:=1.0
 ```

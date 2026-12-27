@@ -85,7 +85,7 @@ class HomingNode(Node):
         self.declare_parameter('x_limit_pin',       self._DEFAULT_X_LIMIT_PIN)
         self.declare_parameter('y_limit_pin',       self._DEFAULT_Y_LIMIT_PIN)
         self.declare_parameter('servo_pin',         self._DEFAULT_SERVO_PIN)
-        self.declare_parameter('release_angle_deg', 170.0)  # Clear position — matches servo_node
+        self.declare_parameter('release_angle_deg', 135.0)  # Clear position — matches servo_node
 
         # ── Timing / speed parameters ──────────────────────────────────────
         self.declare_parameter('dir_setup_us',      5)

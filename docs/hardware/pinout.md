@@ -96,8 +96,8 @@ The servo raises and lowers a **permanent neodymium magnet** through the undersi
 servo_node:
   ros__parameters:
     servo_pin: 12              # Hardware PWM capable
-    engage_angle_deg: 145.0    # Drag position — magnet actuates a piece
-    release_angle_deg: 170.0   # Clear position — no piece interaction while moving
+    engage_angle_deg: 170.0    # Drag position — magnet actuates a piece
+    release_angle_deg: 135.0   # Clear position — no piece interaction while moving
     movement_time: 0.5         # Seconds to wait for servo to reach position
 ```
 Calibrated on real hardware via `code/test_z_servo.py`'s interactive angle sweep.
