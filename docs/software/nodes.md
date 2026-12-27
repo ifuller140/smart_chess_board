@@ -165,7 +165,7 @@ Angles calibrated on real hardware via `code/test_z_servo.py`'s interactive swee
 | `limit_switch_pins.x_min` | int | 10 | BCM pin for X-axis limit |
 | `limit_switch_pins.y_min` | int | 9 | BCM pin for Y-axis limit |
 | `limit_switch_pins.clock_hit` | int | 15 | BCM pin for clock button |
-| `debounce_ms` | int | 20 | Debounce time in milliseconds |
+| `confirm_samples` | int | 3 | HIGH reads in a row (at 50 Hz) before a press is reported |
 
 ---
 

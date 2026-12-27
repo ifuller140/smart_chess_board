@@ -11,7 +11,9 @@ Publishes:
   /limit_switch/y_min  (Bool) — True when Y limit pressed
   /limit_switch/clock_hit (Bool) — True when clock button pressed
 
-Continuous polling at 50Hz + edge-triggered callbacks for responsiveness.
+Polled at 50Hz. A switch is only reported as pressed after it reads HIGH on
+confirm_samples polls in a row (3 = held for about 40ms), so short electrical
+spikes from the motors do not trigger an emergency stop.
 
 Requires:
 - pigpio daemon running: sudo pigpiod
@@ -32,13 +34,13 @@ class LimitSwitchNode(Node):
         self.declare_parameter('limit_switch_pins.y_min', 9)
         self.declare_parameter('limit_switch_pins.clock_hit', 15)
         self.declare_parameter('poll_rate_hz', 50.0)
-        self.declare_parameter('debounce_us', 20000)  # 20ms debounce
+        self.declare_parameter('confirm_samples', 3)
 
         self.pin_x = self.get_parameter('limit_switch_pins.x_min').value
         self.pin_y = self.get_parameter('limit_switch_pins.y_min').value
         self.pin_clock = self.get_parameter('limit_switch_pins.clock_hit').value
         poll_rate = self.get_parameter('poll_rate_hz').value
-        self.debounce_us = self.get_parameter('debounce_us').value
+        self.confirm_samples = max(1, self.get_parameter('confirm_samples').value)
 
         # pigpio connection
         self.pi = pigpio.pi()
@@ -61,65 +63,35 @@ class LimitSwitchNode(Node):
         self.y_pub = self.create_publisher(Bool, '/limit_switch/y_min', 10)
         self.clock_pub = self.create_publisher(Bool, '/limit_switch/clock_hit', 10)
 
-        # Edge-triggered callbacks (RISING = switch pressed)
-        self._cb_x = self.pi.callback(
-            self.pin_x, pigpio.RISING_EDGE, self._x_edge)
-        self._cb_y = self.pi.callback(
-            self.pin_y, pigpio.RISING_EDGE, self._y_edge)
-        self._cb_clock = self.pi.callback(
-            self.pin_clock, pigpio.RISING_EDGE, self._clock_edge)
+        # Consecutive HIGH reads per pin, and last published state for logging
+        self._high_count = {self.pin_x: 0, self.pin_y: 0, self.pin_clock: 0}
+        self._pressed = {self.pin_x: False, self.pin_y: False, self.pin_clock: False}
 
-        # Continuous polling timer
         self._poll_timer = self.create_timer(1.0 / poll_rate, self._poll)
 
-        # Track last published state for edge-only logging
-        self._last_x = False
-        self._last_y = False
-        self._last_clock = False
+    def _filtered_read(self, pin: int, name: str) -> bool:
+        """True once the pin has read HIGH confirm_samples times in a row."""
+        if self.pi.read(pin) == 1:
+            self._high_count[pin] += 1
+        else:
+            if 0 < self._high_count[pin] < self.confirm_samples:
+                self.get_logger().warn(
+                    f'{name}: ignored a short spike ({self._high_count[pin]} samples)')
+            self._high_count[pin] = 0
 
-    def _x_edge(self, gpio, level, tick):
-        self.get_logger().info("X Limit Hit (edge)")
-        self.x_pub.publish(Bool(data=True))
-
-    def _y_edge(self, gpio, level, tick):
-        self.get_logger().info("Y Limit Hit (edge)")
-        self.y_pub.publish(Bool(data=True))
-
-    def _clock_edge(self, gpio, level, tick):
-        self.get_logger().info("Clock Button Pressed (edge)")
-        self.clock_pub.publish(Bool(data=True))
+        pressed = self._high_count[pin] >= self.confirm_samples
+        if pressed and not self._pressed[pin]:
+            self.get_logger().info(f'{name}: PRESSED')
+        self._pressed[pin] = pressed
+        return pressed
 
     def _poll(self):
-        """Publish current switch state at poll rate."""
-        x_state = self.pi.read(self.pin_x) == 1
-        y_state = self.pi.read(self.pin_y) == 1
-        clock_state = self.pi.read(self.pin_clock) == 1
-
-        self.x_pub.publish(Bool(data=x_state))
-        self.y_pub.publish(Bool(data=y_state))
-        self.clock_pub.publish(Bool(data=clock_state))
-
-        # Log transitions
-        if x_state != self._last_x:
-            self._last_x = x_state
-            if x_state:
-                self.get_logger().info("X limit: PRESSED")
-        if y_state != self._last_y:
-            self._last_y = y_state
-            if y_state:
-                self.get_logger().info("Y limit: PRESSED")
-        if clock_state != self._last_clock:
-            self._last_clock = clock_state
-            if clock_state:
-                self.get_logger().info("Clock: PRESSED")
+        """Publish filtered switch state at poll rate."""
+        self.x_pub.publish(Bool(data=self._filtered_read(self.pin_x, 'X limit')))
+        self.y_pub.publish(Bool(data=self._filtered_read(self.pin_y, 'Y limit')))
+        self.clock_pub.publish(Bool(data=self._filtered_read(self.pin_clock, 'Clock')))
 
     def destroy_node(self):
-        # Cancel pigpio callbacks
-        for cb in [self._cb_x, self._cb_y, self._cb_clock]:
-            try:
-                cb.cancel()
-            except Exception:
-                pass
         if self.pi.connected:
             self.pi.stop()
         super().destroy_node()

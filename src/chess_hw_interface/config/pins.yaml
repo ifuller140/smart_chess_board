@@ -57,6 +57,6 @@ limit_switch_node:
       x_min: 10      # GPIO10 - Physical Pin 19 (per pinout.md diagram)
       y_min: 9       # GPIO9 - Physical Pin 21 (per pinout.md diagram)
       clock_hit: 15  # GPIO15 - Physical Pin 10 (per pinout.md diagram)
-    debounce_ms: 20
+    confirm_samples: 3   # HIGH reads in a row (at 50Hz) before a press counts
 
 
