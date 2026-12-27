@@ -140,6 +140,25 @@ To start working on an area, adopt a **Persona**:
 _Last Updated: 2026-07-09_
 
 
+## Bench session 2026-12-27 (branch `V2.0`)
+
+**Changes**
+- Magnet servo replaced (fixed the jitter). Direction is flipped: higher angle is down. Engage 170, release 135.
+- Limit switches need 3 HIGH reads in a row, to stop noise from tripping the emergency stop.
+- Step bursts no longer overlap in `stepper_driver_node`; arrival tolerance is 0.5 mm.
+- Vref set on both A4988 drivers.
+
+**Result:** moves to squares are now solid (A4, D4, E1 and others land well). Some squares are a bit off, likely because h8 could not be reached to calibrate.
+
+**Next, in order**
+1. Move the X limit switch outward: the h-file cannot be reached without hitting it. Measure how far it moves and add that to `x_max_mm` (`board_map.yaml`, two places), or every X position shifts.
+2. Redo the a1/h8 calibration and check the graveyard positions against it.
+3. Test piece moves with a full board, including a knight move between pieces.
+
+**Still open:** `gpio_watchdog_node` publishes `/emergency_stop` False at 10 Hz, which cancels the Chess OS E-STOP. Use the motor power switch.
+
+---
+
 ## Bench session 2026-12-24 (branch `V2.0`)
 
 **Verified on the real board:** camera feed, clock button, both servos, limit switches, manual board corners (camera sits on the rank 8 side, so handles are rotated 180 degrees), frame-diff change detection, both motors, all four move directions, real `/gantry/home`.
