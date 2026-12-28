@@ -96,6 +96,9 @@ class ClockDisplayNode(Node):
         if msg.data:
             self.emergency_stop = True
             self.get_logger().warn('EMERGENCY STOP: showing STOP on displays')
+        elif self.emergency_stop:
+            self.emergency_stop = False
+            self.get_logger().info('Emergency stop cleared')
 
     def _show_time(self, display, seconds, colon):
         """Show MM:SS on a display."""

@@ -611,8 +611,14 @@ class HomingNode(Node):
     def home_callback(self, request, response):
         self.get_logger().info('=== Homing sequence started ===')
 
+        # Only /emergency_stop False may clear a stop, never a home request.
+        if self.emergency_stop:
+            self._pub_status('HOMING_FAILED')
+            response.success = False
+            response.message = 'Emergency stop active — clear it first'
+            return response
+
         self._pub_status('HOMING_STARTED')
-        self.emergency_stop = False
 
         # Safety: raise magnet before any movement
         self._disengage_magnet()

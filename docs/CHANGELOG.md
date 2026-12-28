@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `code/test_z_servo.py` can now step the angle, cycle, hold, ramp and use hardware PWM
 
 ### Fixed
+- Chess OS E-STOP now stays on: the watchdog no longer publishes "clear" at 10 Hz, homing refuses while stopped, and the clock displays leave STOP when cleared (not yet verified on the Pi)
 - `motion_planner_node` uses a multi-threaded executor, so gantry and servo replies can arrive while a move runs (not yet verified on the Pi)
 - Manual jog no longer runs away: releasing the mouse anywhere stops it, an old "go" can't follow a stop, and the stepper driver stops if velocity commands stop arriving
 - The full launch now applies the stepper settings in `pins.yaml` (the node name did not match)

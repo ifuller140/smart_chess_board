@@ -13,7 +13,9 @@ Subscribes:
   /stepper/status      (String) — stepper driver state (IDLE / MOVING)
 
 Publishes:
-  /emergency_stop      (Bool)  — latched stop signal
+  /emergency_stop      (Bool)  — True at 10 Hz while latched, False once on
+                                 reset, otherwise silent (other nodes,
+                                 e.g. Chess OS, publish here too)
   /watchdog/status     (String) — heartbeat + health
 
 Services:
@@ -101,7 +103,9 @@ class GPIOWatchdogNode(Node):
                 f'Move gantry off switch first.')
             self.get_logger().warn(response.message)
         else:
-            self.estop_latched = False
+            if self.estop_latched:
+                self.estop_latched = False
+                self.estop_pub.publish(Bool(data=False))
             response.success = True
             response.message = 'Emergency stop cleared'
             self.get_logger().info('Emergency stop cleared via /watchdog/reset')
@@ -110,10 +114,13 @@ class GPIOWatchdogNode(Node):
     # ── Timers ─────────────────────────────────────────────────────────
 
     def publish_estop(self):
-        """Publish current e-stop state at 10Hz."""
-        msg = Bool()
-        msg.data = self.estop_latched
-        self.estop_pub.publish(msg)
+        """Repeat the stop at 10Hz while latched.
+
+        Never repeat False: subscribers treat it as "clear", which would
+        cancel a stop sent by someone else.
+        """
+        if self.estop_latched:
+            self.estop_pub.publish(Bool(data=True))
 
     def heartbeat(self):
         """1Hz status heartbeat."""
