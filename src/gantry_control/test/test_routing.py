@@ -8,14 +8,14 @@ from gantry_control.routing import (route_off_right_edge, route_to_square,
 ALL = [(f, r) for f in range(8) for r in range(8)]
 
 
-def assert_clear(route, occupied):
+def assert_clear(route, occupied, max_x=7):
     for a, b in zip(route, route[1:]):
         for piece in occupied:
             assert segment_distance(a, b, piece) >= 0.5 - 1e-9, (a, b, piece)
         dx, dy = abs(b[0] - a[0]), abs(b[1] - a[1])
         assert dx == 0 or dy == 0 or dx == dy, 'only 0/45/90 degree segments'
         for x, y in (a, b):
-            assert -0.5 <= x <= 7.5 and -0.5 <= y <= 7, 'out of bounds'
+            assert -0.5 <= x <= max_x and 0 <= y <= 7, 'out of bounds'
 
 
 @pytest.mark.parametrize('src', [(1, 0), (6, 0), (1, 7), (6, 7)])
@@ -42,4 +42,4 @@ def test_crowded_boards():
         assert_clear(route_to_square(src, dst, others), others)
         route = route_off_right_edge(src, others)
         assert route[-1][0] == 7.5
-        assert_clear(route, others)
+        assert_clear(route, others, max_x=7.5)

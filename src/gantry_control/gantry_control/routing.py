@@ -4,9 +4,10 @@ Collision-free routes for a carried piece.
 Pure geometry with no ROS dependency, so it can be tested on any machine.
 
 Coordinates are in squares: (file, rank) with square centers on integers,
-so a1 = (0, 0) and h8 = (7, 7).  Routes may use the margin half a square
-outside the a-file, h-file and rank 1, but never go above rank 8: the
-graveyard row is only just past it.
+so a1 = (0, 0) and h8 = (7, 7).  Routes stay between the rank 1 and rank 8
+center lines and do not pass outside the h-file, where the gantry has little
+or no travel.  They may use the half square left of the a-file.  Only the
+graveyard exit goes off the h-file edge.
 
 The route never comes closer than half a square to the center of another
 piece.  It runs on a half-square grid (centers, edge midpoints, corners)
@@ -25,7 +26,8 @@ Point = Tuple[float, float]
 
 # Grid nodes are in half squares: 2*file, 2*rank.  -1 and 15 are board edges.
 _LO, _HI = -1, 15
-_TOP = 14                 # rank 8 centers
+_BOTTOM, _TOP = 0, 14     # rank 1 and rank 8 centers
+_H_FILE = 14
 _CLEARANCE = 1.0          # half squares
 _TURN_COST = 0.5          # each turn is a stop, so prefer fewer of them
 _DIRECTIONS = ((1, 0), (-1, 0), (0, 1), (0, -1),
@@ -49,11 +51,11 @@ def _build_steps():
     """For every grid node: the steps from it, and the squares blocking each."""
     table = {}
     for x in range(_LO, _HI + 1):
-        for y in range(_LO, _TOP + 1):
+        for y in range(_BOTTOM, _TOP + 1):
             steps = table[(x, y)] = []
             for step in _DIRECTIONS:
                 nxt = (x + step[0], y + step[1])
-                if not (_LO <= nxt[0] <= _HI and _LO <= nxt[1] <= _TOP):
+                if not (_LO <= nxt[0] <= _HI and _BOTTOM <= nxt[1] <= _TOP):
                     continue
                 blockers = frozenset(
                     (f, r) for f in range(8) for r in range(8)
@@ -71,16 +73,17 @@ def route_to_square(src: Square, dst: Square,
                     occupied: Iterable[Square]) -> List[Point]:
     """Waypoints from src to dst, including both ends."""
     goal = (2 * dst[0], 2 * dst[1])
-    return _search(src, occupied, lambda node: node == goal)
+    return _search(src, occupied, lambda node: node == goal, _H_FILE)
 
 
 def route_off_right_edge(src: Square,
                          occupied: Iterable[Square]) -> List[Point]:
     """Waypoints from src to the nearest point on the h-file (right) edge."""
-    return _search(src, occupied, lambda node: node[0] == _HI)
+    return _search(src, occupied, lambda node: node[0] == _HI, _HI)
 
 
-def _search(src: Square, occupied: Iterable[Square], is_goal) -> List[Point]:
+def _search(src: Square, occupied: Iterable[Square], is_goal,
+            max_x: int) -> List[Point]:
     blocked: Set[Square] = set(occupied) - {src}
     start = (2 * src[0], 2 * src[1])
 
@@ -96,7 +99,7 @@ def _search(src: Square, occupied: Iterable[Square], is_goal) -> List[Point]:
             continue
 
         for step, nxt, length, blockers in _STEPS[node]:
-            if not blocked.isdisjoint(blockers):
+            if nxt[0] > max_x or not blocked.isdisjoint(blockers):
                 continue
             new_cost = cost + length
             if heading not in ((0, 0), step):

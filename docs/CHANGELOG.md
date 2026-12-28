@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `motion_planner_node` uses a multi-threaded executor, so gantry and servo replies can arrive while a move runs (not yet verified on the Pi)
 - Manual jog no longer runs away: releasing the mouse anywhere stops it, an old "go" can't follow a stop, and the stepper driver stops if velocity commands stop arriving
 - The full launch now applies the stepper settings in `pins.yaml` (the node name did not match)
+- Routes no longer go below rank 1 or past the h-file, outside gantry travel (graveyard exit excepted)
 - Knights and other boxed-in pieces no longer fall back to a straight line through neighboring pieces
 - Captured pieces are routed around pieces on their rank, and no longer through filled graveyard slots
 - Castling routes the rook around the king's new square
