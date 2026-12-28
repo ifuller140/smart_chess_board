@@ -52,7 +52,17 @@ from chess_perception.board_detection import BoardDetector, BoardGeometry
 # board_detector_node restart even when chess_ui isn't running, making
 # manual override the default once a correction has ever been applied
 # instead of silently reverting to automatic detection every restart.
-_CORNERS_FILE = Path(__file__).resolve().parents[4] / "manual_corners.json"
+def _repo_root() -> Path:
+    """The repo root, whether this runs from src/ or from install/ (colcon
+    copies the package there, so a fixed parents[N] points at the wrong dir).
+    Falls back to the working directory."""
+    for parent in Path(__file__).resolve().parents:
+        if (parent / "src" / "chess_perception").is_dir():
+            return parent
+    return Path.cwd()
+
+
+_CORNERS_FILE = _repo_root() / "manual_corners.json"
 
 
 class BoardDetectorNode(Node):

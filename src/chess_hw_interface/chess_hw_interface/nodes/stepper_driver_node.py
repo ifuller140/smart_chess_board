@@ -522,8 +522,12 @@ class StepperDriverNode(Node):
 
             self.pi.wave_chain(chain)
 
-            # The previous tick's waves have finished, so they can be freed
+            # The previous tick's waves have finished, so they can be freed.
+            # homing_node's wave_clear() frees every wave in pigpiod, so an old
+            # id may already belong to a new wave: never delete one of those.
             for old_wid in self._prev_tick_wave_ids:
+                if old_wid in new_wave_ids:
+                    continue
                 try:
                     self.pi.wave_delete(old_wid)
                 except Exception:
