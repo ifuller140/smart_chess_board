@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `code/test_z_servo.py` can now step the angle, cycle, hold, ramp and use hardware PWM
 
 ### Fixed
+- Gantry moves overshooting and swinging back: the stepper driver now takes the newest velocity command without waiting for its motion tick (not yet verified on the Pi)
 - Jog and moves work again after re-homing: homing cleared the stepper driver's waveforms, and the driver then deleted each new one as it sent it (not yet verified on the Pi)
 - Saved manual board corners are now loaded again after a restart (`board_detector_node` looked in the wrong folder once installed)
 - Chess OS E-STOP now stays on: the watchdog no longer publishes "clear" at 10 Hz, homing refuses while stopped, and the clock displays leave STOP when cleared

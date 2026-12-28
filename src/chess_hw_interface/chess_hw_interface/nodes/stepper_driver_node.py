@@ -193,10 +193,13 @@ class StepperDriverNode(Node):
             Point, '/stepper/command', self.command_callback, 10,
             callback_group=self._motion_cb_group)
 
-        # Velocity (joystick) mode
+        # Velocity mode (jog and game moves). Own group and depth 1: a tick
+        # takes about a whole period, so sharing the motion group let commands
+        # queue up and apply late, which made moves overshoot and swing back.
+        # The callback only stores the values, under _vel_lock.
         self.velocity_sub = self.create_subscription(
-            Twist, '/stepper/velocity', self.velocity_callback, 10,
-            callback_group=self._motion_cb_group)
+            Twist, '/stepper/velocity', self.velocity_callback, 1,
+            callback_group=ReentrantCallbackGroup())
 
         # Emergency stop — own group so it can preempt a blocking p2p move
         self.stop_sub = self.create_subscription(
