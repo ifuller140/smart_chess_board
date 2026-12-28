@@ -157,7 +157,7 @@ _Last Updated: 2026-07-09_
 
 **Routing rewrite (tested on the laptop only):** knight, capture and castling collisions fixed in `routing.py` / `motion_planner_node`. Before testing on the board: check piece bases are narrower than half a square, and that the magnet does not drag neighbors. The graveyard row does not follow calibration.
 
-**E-STOP fix (not yet verified on the Pi):** `gpio_watchdog_node` no longer publishes False at 10 Hz, homing refuses while stopped, and clock displays leave STOP on clear. Keep the motor power switch in reach until tested. A watchdog trip still needs `ros2 service call /watchdog/reset std_srvs/srv/Trigger`; Chess OS Clear does not reset it.
+**E-STOP fix (user reports it works on the Pi):** `gpio_watchdog_node` no longer publishes False at 10 Hz, homing refuses while stopped, and clock displays leave STOP on clear. A watchdog trip still needs `ros2 service call /watchdog/reset std_srvs/srv/Trigger`; Chess OS Clear does not reset it.
 
 ---
 

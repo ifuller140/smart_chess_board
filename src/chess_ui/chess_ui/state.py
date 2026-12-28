@@ -142,7 +142,7 @@ _state = {
 
 # Diff detection params — pushed to piece_detector_node via SetParameters
 _params = {
-    "display_threshold":   18.0,
+    "display_threshold":   15.0,
     "shift_compensation":   1.0,
     "clump_enable":          0,
     "clump_keep_per_group":  1,

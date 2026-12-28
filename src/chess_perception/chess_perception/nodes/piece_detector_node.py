@@ -30,7 +30,7 @@ Services:
   /perception/capture_premove  (Trigger) — store current board as pre-move reference
 
 Parameters:
-  diff_threshold     (float) — mean per-square LAB diff to flag as changed (default 18.0)
+  diff_threshold     (float) — mean per-square LAB diff to flag as changed (default 15.0)
   premove_avg_count  (int)   — frames to average for a stable reference (default 1).
                                 When > 1, capture_premove responds immediately and
                                 accumulates one frame per subsequent detection tick
@@ -62,7 +62,7 @@ class PieceDetectorNode(Node):
     def __init__(self):
         super().__init__('piece_detector_node')
 
-        self.declare_parameter('diff_threshold',          18.0)
+        self.declare_parameter('diff_threshold',          15.0)
         self.declare_parameter('premove_avg_count',       1)
         self.declare_parameter('warp_size',               400)
         self.declare_parameter('detection_hz',            2.0)

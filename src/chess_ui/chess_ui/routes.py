@@ -344,7 +344,7 @@ def register_routes(app):
         with state._lock:
             return jsonify({
                 "scores":               dict(state._state.get("square_scores", {})),
-                "display_threshold":    state._params.get("display_threshold", 18.0),
+                "display_threshold":    state._params.get("display_threshold", 15.0),
                 "shift_compensation":   state._params.get("shift_compensation", 1.0),
                 "clump_enable":         int(state._params.get("clump_enable", 0)),
                 "clump_keep_per_group": int(state._params.get("clump_keep_per_group", 1)),
@@ -357,7 +357,7 @@ def register_routes(app):
         """Push diff threshold + compensation + clump + perspective-ROI/edge
         settings to piece_detector_node."""
         data = request.get_json(silent=True) or {}
-        thresh       = float(data.get("diff_threshold", 18.0))
+        thresh       = float(data.get("diff_threshold", 15.0))
         comp         = float(data.get("shift_compensation", 1.0))
         clump_enable = bool(data.get("clump_enable", False))
         clump_keep   = int(data.get("clump_keep_per_group", 1))

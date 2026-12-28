@@ -7,13 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Changed
+- Piece detection threshold lowered from 18 to 15 for the smaller test pieces
 - Captured pieces are removed by hand for now: take the piece off, press the clock button (`manual_captures`)
 - Magnet servo replaced and its direction flipped (higher angle is now down): engage 170, release 135
 - Piece routing moved to `gantry_control/routing.py`; graveyard rows fill from the far end (not yet run on the board)
 - `code/test_z_servo.py` can now step the angle, cycle, hold, ramp and use hardware PWM
 
 ### Fixed
-- Chess OS E-STOP now stays on: the watchdog no longer publishes "clear" at 10 Hz, homing refuses while stopped, and the clock displays leave STOP when cleared (not yet verified on the Pi)
+- Chess OS E-STOP now stays on: the watchdog no longer publishes "clear" at 10 Hz, homing refuses while stopped, and the clock displays leave STOP when cleared
 - `motion_planner_node` uses a multi-threaded executor, so gantry and servo replies can arrive while a move runs (not yet verified on the Pi)
 - Manual jog no longer runs away: releasing the mouse anywhere stops it, an old "go" can't follow a stop, and the stepper driver stops if velocity commands stop arriving
 - The full launch now applies the stepper settings in `pins.yaml` (the node name did not match)
