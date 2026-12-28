@@ -155,6 +155,8 @@ _Last Updated: 2026-07-09_
 2. Redo the a1/h8 calibration and check the graveyard positions against it.
 3. Test piece moves with a full board, including a knight move between pieces.
 
+**Routing rewrite (tested on the laptop only):** knight, capture and castling collisions fixed in `routing.py` / `motion_planner_node`. Before testing on the board: check piece bases are narrower than half a square, and that the magnet does not drag neighbors. The graveyard row does not follow calibration.
+
 **Still open:** `gpio_watchdog_node` publishes `/emergency_stop` False at 10 Hz, which cancels the Chess OS E-STOP. Use the motor power switch.
 
 ---

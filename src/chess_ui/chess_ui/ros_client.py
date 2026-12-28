@@ -624,32 +624,27 @@ def jog_loop():
     indefinitely (no mouseup/keyup/blur ever fires in that case)."""
     while True:
         time.sleep(0.05)
+        node = ros_node
+        # Publish while holding the lock, so a stop request can't slip in
+        # between reading the state and sending an out-of-date velocity.
         with state._jog_lock:
             if not state._jog["active"]:
                 continue
             stale = (time.time() - state._jog["last_refresh"]) > state.JOG_WATCHDOG_TIMEOUT_S
             if stale:
                 state._jog["active"] = False
-            else:
-                dx, dy, spd = state._jog["dx"], state._jog["dy"], state._jog["speed"]
-        node = ros_node
-        if node is None:
-            continue
-        if stale:
+            if node is None or not HAS_ROS:
+                continue
+            MAX_VEL = 600.0
             try:
-                if HAS_ROS:
-                    node.vel_pub.publish(Twist())
+                msg = Twist()
+                if stale:
                     node.get_logger().warn(
                         'Jog watchdog: no refresh received, auto-stopping')
+                else:
+                    scale = MAX_VEL * state._jog["speed"] / 100.0
+                    msg.linear.x = float(state._jog["dx"] * scale)
+                    msg.linear.y = float(state._jog["dy"] * scale)
+                node.vel_pub.publish(msg)
             except Exception:
                 pass
-            continue
-        MAX_VEL = 600.0
-        try:
-            if HAS_ROS:
-                msg = Twist()
-                msg.linear.x = float(dx * MAX_VEL * spd / 100.0)
-                msg.linear.y = float(dy * MAX_VEL * spd / 100.0)
-                node.vel_pub.publish(msg)
-        except Exception:
-            pass

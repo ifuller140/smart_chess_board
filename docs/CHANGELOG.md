@@ -7,10 +7,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Changed
+- Captured pieces are removed by hand for now: take the piece off, press the clock button (`manual_captures`)
 - Magnet servo replaced and its direction flipped (higher angle is now down): engage 170, release 135
+- Piece routing moved to `gantry_control/routing.py`; graveyard rows fill from the far end (not yet run on the board)
 - `code/test_z_servo.py` can now step the angle, cycle, hold, ramp and use hardware PWM
 
 ### Fixed
+- `motion_planner_node` uses a multi-threaded executor, so gantry and servo replies can arrive while a move runs (not yet verified on the Pi)
+- Manual jog no longer runs away: releasing the mouse anywhere stops it, an old "go" can't follow a stop, and the stepper driver stops if velocity commands stop arriving
+- The full launch now applies the stepper settings in `pins.yaml` (the node name did not match)
+- Knights and other boxed-in pieces no longer fall back to a straight line through neighboring pieces
+- Captured pieces are routed around pieces on their rank, and no longer through filled graveyard slots
+- Castling routes the rook around the king's new square
 - Jog and game moves no longer overlap step bursts, flip direction mid-burst or drop part-steps; the final position is published when motion stops
 - Move arrival tolerance tightened from 1.5 mm to 0.5 mm
 - Short electrical spikes on the limit switch pins no longer trigger an emergency stop

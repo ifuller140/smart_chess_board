@@ -1709,7 +1709,16 @@ document.addEventListener('keyup', function(e) {
   delete heldKeys[e.key];
   if (Object.keys(heldKeys).length === 0) stopJog();
 });
-document.addEventListener('blur', function() { heldKeys = {}; stopJog(); });
+// A button only sees mouseup if the pointer is still over it, so also stop on
+// a release anywhere, a cancelled touch, or the window losing focus.
+['mouseup', 'touchend', 'touchcancel', 'blur'].forEach(function(type) {
+  window.addEventListener(type, function(e) {
+    if (type === 'blur') heldKeys = {};
+    // A mouse release must not cancel a jog that is held on the keyboard
+    else if (Object.keys(heldKeys).length) return;
+    if (jogHeartbeatTimer) stopJog();
+  });
+});
 
 function gotoSquare() {
   var sq = document.getElementById('sq-input').value.trim().toLowerCase();

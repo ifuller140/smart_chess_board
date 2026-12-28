@@ -50,6 +50,7 @@ DEFAULT_ACCEL_RAMP_STEPS = 60
 DEFAULT_MAX_VELOCITY = 600
 DEFAULT_ACCELERATION = 1500
 DEFAULT_VELOCITY_TICK_MS = 20
+VELOCITY_TIMEOUT_S = 0.5      # stop if velocity commands stop arriving
 
 # Wave chain limits
 MAX_UNIQUE_WAVES = 180
@@ -167,6 +168,7 @@ class StepperDriverNode(Node):
         self._moving = False
         self._idle_since = time.time()
         self._tick_running = False      # re-entrancy guard for velocity tick
+        self._last_velocity_cmd = 0.0
 
         # ---- Position tracking (step counting) ----
         # Steps are accumulated each velocity tick and converted to mm.
@@ -325,6 +327,7 @@ class StepperDriverNode(Node):
         with self._vel_lock:
             self._desired_vel_x = msg.linear.x
             self._desired_vel_y = msg.linear.y
+            self._last_velocity_cmd = time.monotonic()
 
     def _velocity_tick(self):
         """
@@ -353,6 +356,12 @@ class StepperDriverNode(Node):
         dt = self.velocity_tick_ms / 1000.0
 
         with self._vel_lock:
+            # A lost "stop" message must not leave the motors running
+            stale = time.monotonic() - self._last_velocity_cmd > VELOCITY_TIMEOUT_S
+            if stale and (self._desired_vel_x or self._desired_vel_y):
+                self.get_logger().warn('Velocity commands stopped arriving, stopping')
+                self._desired_vel_x = 0.0
+                self._desired_vel_y = 0.0
             desired_x = self._desired_vel_x
             desired_y = self._desired_vel_y
 

@@ -1,7 +1,7 @@
 # GPIO Pin Configuration for Smart Chess Board
 # Uses BCM numbering by default
 
-stepper_driver:
+stepper_driver_node:
   ros__parameters:
     # A4988 Driver Pin Configuration (NEMA 11 Motors)
     motorA_dir_pin: 27            # Direction pin for Motor A (GPIO27, Physical 13)

@@ -38,25 +38,27 @@ motion_planner_node:
     move_speed_mm_s: 50.0        # Speed during game moves (mm/s)
 
     # ---- Board edge routing for graveyard moves ----
-    # When routing a captured piece to the graveyard, the gantry first moves
-    # horizontally (at the piece's current Y) to this X position — just past
-    # the right edge of the board (past the h-file) — clearing all board
-    # squares before moving vertically into the graveyard zone.
-    # h-file center = board_origin_x_mm + 7*square_size_mm = 195mm;
-    # h-file right edge = 195 + square_size_mm/2 = 207.5mm.
+    # A captured piece leaves the board by the h-file edge (routed around other
+    # pieces), then drives out to this X, the clear lane up to the graveyard.
+    # The planner never uses a lane closer than the h-file edge.
     board_edge_safe_x_mm: 230.0    # [CALIBRATED] Just past the right edge of the board
+
+    # ---- Captured pieces ----
+    # true: take the piece off by hand, then press the clock button.
+    # false: the gantry carries it to the graveyard below.
+    manual_captures: true
 
     # ---- Graveyard positions ----
     # Graveyard is behind Black's pieces (high Y side, past rank 8).
-    # Pieces route horizontally to board_edge_safe_x_mm first, then move up
-    # past rank 8 into the graveyard zone, then horizontally into their slot.
+    # Pieces drive up the lane at board_edge_safe_x_mm, then left to their slot.
     #
     # Layout (viewed from white's perspective):
     #   Rank 8 (back of board): y = board_origin_y_mm + 7*square_size_mm = 195mm
-    #   Graveyard row starts:   y = graveyard_origin_y_mm (past rank 8)
-    #   Graveyard columns:     fill leftward (decreasing X) from graveyard_origin_x_mm,
-    #                          safe because this row is entirely off the board in Y.
-    graveyard_origin_x_mm: 230.0    # [CALIBRATED] X of first (rightmost) graveyard column
+    #   Graveyard row starts:   y = graveyard_origin_y_mm, at least half a square
+    #                           past rank 8. Calibration does NOT move it.
+    #   Graveyard columns:      to the left of graveyard_origin_x_mm, filled from
+    #                           the far (left) end of each row.
+    graveyard_origin_x_mm: 230.0    # X of the lane right of the slots
     graveyard_origin_y_mm: 215.0    # [CALIBRATED] Y of first graveyard row (past rank 8)
     graveyard_slot_spacing_mm: 22.0 # Spacing between captured piece slots
     graveyard_cols: 8               # Number of columns in graveyard (supports 16 captured pieces)

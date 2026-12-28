@@ -64,7 +64,7 @@ def load_pins_config() -> Dict:
             try:
                 with open(abs_path) as f:
                     data = yaml.safe_load(f)
-                params = data.get('stepper_driver', {}).get('ros__parameters', {})
+                params = data.get('stepper_driver_node', {}).get('ros__parameters', {})
                 if params:
                     return params
             except Exception:

@@ -16,7 +16,7 @@ def generate_launch_description():
         Node(
             package='chess_hw_interface',
             executable='stepper_driver_node',
-            name='stepper_driver',
+            name='stepper_driver_node',
             parameters=[pins_config]
         ),
         Node(

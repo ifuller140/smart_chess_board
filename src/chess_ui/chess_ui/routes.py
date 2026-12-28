@@ -488,14 +488,14 @@ def register_routes(app):
     @app.route("/api/gantry/jog/stop", methods=["POST"])
     def api_gantry_jog_stop():
         """Stop jogging and send a zero-velocity command immediately."""
+        node = ros_client.ros_node
         with state._jog_lock:
             state._jog["active"] = False
-        node = ros_client.ros_node
-        if node is not None and ros_client.HAS_ROS:
-            try:
-                node.vel_pub.publish(ros_client.Twist())
-            except Exception:
-                pass
+            if node is not None and ros_client.HAS_ROS:
+                try:
+                    node.vel_pub.publish(ros_client.Twist())
+                except Exception:
+                    pass
         return jsonify({"ok": True})
 
     @app.route("/api/gantry/step", methods=["POST"])
