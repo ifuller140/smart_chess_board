@@ -44,7 +44,7 @@ class GantryKinematicsNode(Node):
         self.declare_parameter('max_speed_mm_s', 60.0)
         self.declare_parameter('acceleration_mm_s2', 80.0)
         # Below zero: there is travel left of home, used to drop captured pieces
-        self.declare_parameter('x_min_mm', -25.0)
+        self.declare_parameter('x_min_mm', -30.0)
         self.declare_parameter('x_max_mm', 290.0)
         self.declare_parameter('y_max_mm', 300.0)
         self.declare_parameter('position_tolerance_mm', 1.5)

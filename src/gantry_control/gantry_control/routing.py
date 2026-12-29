@@ -5,10 +5,11 @@ Pure geometry with no ROS dependency, so it can be tested on any machine.
 
 Coordinates are in squares: (file, rank) with square centers on integers,
 so a1 = (0, 0) and h8 = (7, 7).  Routes stay between the rank 1 and rank 8
-center lines and do not pass outside the h-file, where the gantry has little
-or no travel.  They may use the half square left of the a-file beside ranks
-2-4 and 6-7 only: the gantry cannot reach left of the board at a5 (or a1, a8).
-Captured pieces leave the board to the left of a7.
+center lines, between the a-file and h-file center lines or edges as follows:
+no travel outside the h-file, and none along the left edge of the board (it is
+rough to drag over, and there is an overhang under it left of a5).  Captured
+pieces leave the board straight to the left, anywhere from the a5/a6 line to
+the top of rank 7.
 
 The route never comes closer than half a square to the center of another
 piece.  It runs on a half-square grid (centers, edge midpoints, corners)
@@ -25,13 +26,12 @@ from typing import Iterable, List, Set, Tuple
 Square = Tuple[int, int]
 Point = Tuple[float, float]
 
-# Grid nodes are in half squares: 2*file, 2*rank.  -1 and 15 are board edges.
-_LO, _HI = -1, 15
+# Grid nodes are in half squares: 2*file, 2*rank.  15 is the right board edge.
+_LO, _HI = 0, 15
 _BOTTOM, _TOP = 0, 14     # rank 1 and rank 8 centers
 _H_FILE = 14
-# Heights at which the gantry can go half a square left of the a-file
-_LEFT_OK = frozenset((2, 3, 4, 5, 6, 10, 11, 12))
-_EXIT = (_LO, 12)         # left edge of the board beside a7
+# Where a captured piece may turn off the a-file: a5/a6 line to the top of rank 7
+_EXIT_BOTTOM, _EXIT_TOP = 9, 13
 _CLEARANCE = 1.0          # half squares
 _TURN_COST = 0.5          # each turn is a stop, so prefer fewer of them
 _DIRECTIONS = ((1, 0), (-1, 0), (0, 1), (0, -1),
@@ -56,14 +56,10 @@ def _build_steps():
     table = {}
     for x in range(_LO, _HI + 1):
         for y in range(_BOTTOM, _TOP + 1):
-            if x < 0 and y not in _LEFT_OK:
-                continue
             steps = table[(x, y)] = []
             for step in _DIRECTIONS:
                 nxt = (x + step[0], y + step[1])
                 if not (_LO <= nxt[0] <= _HI and _BOTTOM <= nxt[1] <= _TOP):
-                    continue
-                if nxt[0] < 0 and nxt[1] not in _LEFT_OK:
                     continue
                 blockers = frozenset(
                     (f, r) for f in range(8) for r in range(8)
@@ -103,15 +99,14 @@ def shove_corner(square: Square, occupied: Iterable[Square],
     """The corner of `square` to push a captured piece into.
 
     Only corners the gantry can reach (not below rank 1, above rank 8, past
-    the h-file, or left of the a-file where it cannot go).  Prefers one that leaves a route from `attacker` to `dst`
+    the h-file or left of the a-file).  Prefers one that leaves a route from `attacker` to `dst`
     (they differ from `square` for en passant), then the fewest neighboring
     pieces, then the corner farthest from the attacker.
     """
     others = set(occupied) - {square, attacker}
     f, r = square
     corners = [(f + df, r + dr) for df in (-0.5, 0.5) for dr in (-0.5, 0.5)
-               if f + df <= 7 and 0 <= r + dr <= 7
-               and (f + df >= 0 or round(2 * (r + dr)) in _LEFT_OK)]
+               if 0 <= f + df <= 7 and 0 <= r + dr <= 7]
 
     def cost(c):
         near = sum(abs(o[0] - c[0]) == 0.5 and abs(o[1] - c[1]) == 0.5
@@ -129,8 +124,9 @@ def shove_corner(square: Square, occupied: Iterable[Square],
 
 def route_to_left_exit(src: Square,
                        occupied: Iterable[Square]) -> List[Point]:
-    """Waypoints from src to the left edge of the board beside a7."""
-    return _search(src, occupied, lambda node: node == _EXIT, _H_FILE)
+    """Waypoints from src to where a captured piece turns off the board."""
+    return _search(src, occupied, lambda node: node[0] == 0
+                   and _EXIT_BOTTOM <= node[1] <= _EXIT_TOP, _H_FILE)
 
 
 def _search(src: Square, occupied: Iterable[Square], is_goal,

@@ -57,6 +57,9 @@ def resume_point(
 
     if _distance(loose, leg.src) <= _AT_SQUARE and leg.src not in changed:
         return index, None
+    if loose[0] < 0:
+        return index, loose     # off the board, where the camera can't see
+
     if any(_distance(loose, sq) <= _SEEN_WITHIN for sq in changed):
         return index, loose
 

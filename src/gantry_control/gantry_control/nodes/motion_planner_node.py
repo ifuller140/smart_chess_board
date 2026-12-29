@@ -22,8 +22,10 @@ Coordinate System:
   rank 8 (row 7): Y = board_origin_y_mm + 7 * square_size_y_mm
 
 Capture Routing:
-  The captured piece leaves the board to the left of a7, ending
-  capture_exit_mm left of that square's center. With manual_captures it is
+  The captured piece goes to the a-file anywhere from the a5/a6 line to the top
+  of rank 7, straight out to capture_lane_mm past the board edge, along to a7's
+  height, and ends
+  capture_exit_mm left of the a7 center. With manual_captures it is
   pushed into a corner of its square instead, for a person to take off.
 
 Corner-Based Obstacle Routing:
@@ -79,7 +81,7 @@ COL_MAP = {'a': 0, 'b': 1, 'c': 2, 'd': 3, 'e': 4, 'f': 5, 'g': 6, 'h': 7}
 
 
 # Furthest left of home the gantry may go; matches x_min_mm of the kinematics
-X_MIN_MM = -25.0
+X_MIN_MM = -30.0
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -106,7 +108,9 @@ class MotionPlannerNode(Node):
         # False: the gantry carries them off the left side of the board.
         self.declare_parameter('manual_captures', False)
         # How far left of the a7 center a captured piece is dropped
-        self.declare_parameter('capture_exit_mm', 35.0)
+        self.declare_parameter('capture_exit_mm', 40.0)
+        # How far past the board edge it travels to a7's height
+        self.declare_parameter('capture_lane_mm', 20.0)
 
         self.sq_x        = self.get_parameter('square_size_x_mm').value
         self.sq_y        = self.get_parameter('square_size_y_mm').value
@@ -114,6 +118,7 @@ class MotionPlannerNode(Node):
         self.origin_y    = self.get_parameter('board_origin_y_mm').value
         self.move_speed  = self.get_parameter('move_speed_mm_s').value
         self.exit_mm     = self.get_parameter('capture_exit_mm').value
+        self.lane_mm     = self.get_parameter('capture_lane_mm').value
         self.manual_captures = self.get_parameter('manual_captures').value
 
         # Live-reconfigure: without this, values pushed via SetParameters
@@ -324,10 +329,21 @@ class MotionPlannerNode(Node):
         return [Leg('exit', self._grid(captured), self._exit_point(), others),
                 self._move_leg(src, dst, after)]
 
+    def _left_of_a_file(self, mm: float) -> float:
+        """Grid x of a point `mm` left of the a-file centers, within reach."""
+        x_mm = max(self.origin_x - mm, X_MIN_MM)
+        return (x_mm - self.origin_x) / self.sq_x
+
     def _exit_point(self) -> Tuple[float, float]:
         """Where a captured piece is dropped, left of a7."""
-        x_mm = max(self.origin_x - self.exit_mm, X_MIN_MM)
-        return (x_mm - self.origin_x) / self.sq_x, 6.0
+        return self._left_of_a_file(self.exit_mm), 6.0
+
+    def _exit_tail(self, y: float, drop):
+        """The off-board part of a capture, leaving the board at height y."""
+        if abs(y - drop[1]) < 0.01:
+            return [drop]
+        lane = self._left_of_a_file(self.sq_x / 2.0 + self.lane_mm)
+        return [(lane, y), (lane, drop[1]), drop]
 
     def _move_leg(self, src: chess.Square, dst: chess.Square,
                   board: chess.Board, aside=()) -> Leg:
@@ -356,9 +372,12 @@ class MotionPlannerNode(Node):
             route = self._route(leg, start)[1:]
         elif leg.kind == 'shove':
             route = [leg.dst]
-        elif leg.kind == 'exit' and start[0] < -0.5:
-            # Already off the board: straight on to the drop point
-            route = [leg.dst]
+        elif leg.kind == 'exit' and start[0] < -0.01:
+            # Already off the board: do what is left of the way out
+            lane = self._left_of_a_file(self.sq_x / 2.0 + self.lane_mm)
+            route = self._exit_tail(start[1], leg.dst)
+            if len(route) > 1 and start[0] < lane + 0.01:
+                route = route[1:]
         else:
             route = self._route(leg, snap(start, leg.others))
 
@@ -382,8 +401,8 @@ class MotionPlannerNode(Node):
                 self.get_logger().warn('No way around the pushed piece; it may be nudged')
                 return route_to_square(start, dst, leg.others)
 
-        # Captured piece: to the left edge beside a7, then straight out
-        return route_to_left_exit(start, leg.others) + [leg.dst]
+        route = route_to_left_exit(start, leg.others)
+        return route + self._exit_tail(route[-1][1], leg.dst)
 
     def _carry(self, waypoints: List[Tuple[float, float]]) -> bool:
         """Engage the magnet, drive through the waypoints, release."""

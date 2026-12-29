@@ -15,15 +15,8 @@ def assert_clear(route, occupied, max_x=7):
         dx, dy = abs(b[0] - a[0]), abs(b[1] - a[1])
         assert dx == 0 or dy == 0 or dx == dy, 'only 0/45/90 degree segments'
         for x, y in (a, b):
-            assert -0.5 <= x <= max_x and 0 <= y <= 7, 'out of bounds'
+            assert 0 <= x <= max_x and 0 <= y <= 7, 'out of bounds'
         # Left of the board only beside ranks 2-4 and 6-7
-        # A segment running along the left margin must not pass a5
-        if a[0] < 0 or b[0] < 0:
-            for x, y in (a, b):
-                if x < 0:
-                    assert 1 <= y <= 3 or 5 <= y <= 6, (a, b)
-            if a[0] < 0 and b[0] < 0:
-                assert not min(a[1], b[1]) < 4 < max(a[1], b[1]), (a, b)
 
 
 @pytest.mark.parametrize('src', [(1, 0), (6, 0), (1, 7), (6, 7)])
@@ -49,7 +42,8 @@ def test_crowded_boards():
         src, dst, *others = rng.sample(ALL, rng.randint(2, 32))
         assert_clear(route_to_square(src, dst, others), others)
         route = route_to_left_exit(src, others)
-        assert route[0] == src and route[-1] == (-0.5, 6)
+        assert route[0] == src
+        assert route[-1][0] == 0 and 4.5 <= route[-1][1] <= 6.5
         assert_clear(route, others)
 
 
@@ -58,9 +52,13 @@ def test_exit_from_every_square_of_a_full_board():
         others = [s for s in ALL if s != src]
         route = route_to_left_exit(src, others)
         assert_clear(route, others)
-        # The last stretch, off the board, clears a piece on a7 too
+        x, y = route[-1]
+        assert x == 0 and 4.5 <= y <= 6.5
+        # The straight run off the board clears the other a-file pieces
         for piece in others:
-            assert segment_distance(route[-1], (-1.0, 6), piece) >= 0.5 - 1e-9
+            assert segment_distance((0, y), (-1.3, y), piece) >= 0.5 - 1e-9
+        if src in ((0, 5), (0, 6)):
+            assert route == [src]       # already in place: straight out
 
 
 def test_capture_routes_around_the_shoved_piece():
@@ -70,7 +68,7 @@ def test_capture_routes_around_the_shoved_piece():
         src, dst, *others = rng.sample(ALL, rng.randint(2, 32))
         corner = shove_corner(dst, others + [src, dst], src, dst)
         assert abs(corner[0] - dst[0]) == abs(corner[1] - dst[1]) == 0.5
-        assert -0.5 <= corner[0] <= 7 and 0 <= corner[1] <= 7
+        assert 0 <= corner[0] <= 7 and 0 <= corner[1] <= 7
         try:
             route = route_to_square(src, dst, others, [corner])
         except ValueError:
