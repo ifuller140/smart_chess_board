@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Changed
+- Gantry Y travel limit raised from 280 to 300 mm; a calibrated rank 8 at 284 mm was rejected as out of bounds (not yet run on the board)
 - Piece detection threshold lowered from 18 to 15 for the smaller test pieces
 - Captures: the gantry pushes your piece into a corner of its square and brings its own piece in; take yours off and press the clock, with no time limit (not yet run on the board)
 - Magnet servo replaced and its direction flipped (higher angle is now down): engage 170, release 135
