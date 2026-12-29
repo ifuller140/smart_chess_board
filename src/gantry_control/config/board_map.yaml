@@ -31,8 +31,9 @@ motion_planner_node:
 
     # ---- Square geometry ----
     # Physical size of each chess square (center-to-center distance in mm)
-    # Formula: steps_per_mm * square_size_mm = steps per square
-    square_size_mm: 25.0         # [CALIBRATED - measure actual board square size]
+    # Formula: steps_per_mm * square size = steps per square
+    square_size_x_mm: 25.0       # [CALIBRATED - file to file; Chess OS overrides]
+    square_size_y_mm: 25.0       # [CALIBRATED - rank to rank; Chess OS overrides]
 
     # ---- Move speed ----
     move_speed_mm_s: 50.0        # Speed during game moves (mm/s)
@@ -53,7 +54,7 @@ motion_planner_node:
     # Pieces drive up the lane at board_edge_safe_x_mm, then left to their slot.
     #
     # Layout (viewed from white's perspective):
-    #   Rank 8 (back of board): y = board_origin_y_mm + 7*square_size_mm = 195mm
+    #   Rank 8 (back of board): y = board_origin_y_mm + 7*square_size_y_mm = 195mm
     #   Graveyard row starts:   y = graveyard_origin_y_mm, at least half a square
     #                           past rank 8. Calibration does NOT move it.
     #   Graveyard columns:      to the left of graveyard_origin_x_mm, filled from

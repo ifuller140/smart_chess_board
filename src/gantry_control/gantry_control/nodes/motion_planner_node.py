@@ -17,9 +17,9 @@ Coordinate System:
   +Y = BACKWARD / UPWARD (toward rank 8 / black's side)
 
   a-file (col 0): X = board_origin_x_mm
-  h-file (col 7): X = board_origin_x_mm + 7 * square_size_mm
+  h-file (col 7): X = board_origin_x_mm + 7 * square_size_x_mm
   rank 1 (row 0): Y = board_origin_y_mm
-  rank 8 (row 7): Y = board_origin_y_mm + 7 * square_size_mm
+  rank 8 (row 7): Y = board_origin_y_mm + 7 * square_size_y_mm
 
 Graveyard Routing (capture routing):
   Captured pieces are routed via a safe corridor outside the board
@@ -130,7 +130,8 @@ class MotionPlannerNode(Node):
         # Coordinate system: origin at bottom-left (player's perspective)
         # +X = rightward toward h-file / X limit switch
         # +Y = backward toward rank 8 / camera tower
-        self.declare_parameter('square_size_mm', 25.0)
+        self.declare_parameter('square_size_x_mm', 25.0)    # file to file
+        self.declare_parameter('square_size_y_mm', 25.0)    # rank to rank
         self.declare_parameter('board_origin_x_mm', 20.0)   # X of a1 center
         self.declare_parameter('board_origin_y_mm', 20.0)   # Y of a1 center
         self.declare_parameter('move_speed_mm_s', 50.0)
@@ -150,7 +151,8 @@ class MotionPlannerNode(Node):
         # False: the gantry carries them to the graveyard.
         self.declare_parameter('manual_captures', True)
 
-        self.sq_size     = self.get_parameter('square_size_mm').value
+        self.sq_x        = self.get_parameter('square_size_x_mm').value
+        self.sq_y        = self.get_parameter('square_size_y_mm').value
         self.origin_x    = self.get_parameter('board_origin_x_mm').value
         self.origin_y    = self.get_parameter('board_origin_y_mm').value
         self.move_speed  = self.get_parameter('move_speed_mm_s').value
@@ -197,13 +199,15 @@ class MotionPlannerNode(Node):
         self.get_logger().info(
             f'Motion Planner ready — '
             f'a1=({self.origin_x}, {self.origin_y})mm, '
-            f'sq={self.sq_size}mm, speed={self.move_speed}mm/s, '
+            f'sq={self.sq_x:.2f}x{self.sq_y:.2f}mm, speed={self.move_speed}mm/s, '
             f'safe_edge_x={self.edge_x}mm')
 
     def _on_params_changed(self, params):
         for p in params:
-            if p.name == 'square_size_mm':
-                self.sq_size = float(p.value)
+            if p.name == 'square_size_x_mm':
+                self.sq_x = float(p.value)
+            elif p.name == 'square_size_y_mm':
+                self.sq_y = float(p.value)
             elif p.name == 'board_origin_x_mm':
                 self.origin_x = float(p.value)
             elif p.name == 'board_origin_y_mm':
@@ -214,7 +218,7 @@ class MotionPlannerNode(Node):
                 self.edge_x = float(p.value)
         self.get_logger().info(
             f'Params updated — a1=({self.origin_x}, {self.origin_y})mm, '
-            f'sq={self.sq_size}mm, speed={self.move_speed}mm/s, '
+            f'sq={self.sq_x:.2f}x{self.sq_y:.2f}mm, speed={self.move_speed}mm/s, '
             f'safe_edge_x={self.edge_x}mm')
         return SetParametersResult(successful=True)
 
@@ -409,8 +413,8 @@ class MotionPlannerNode(Node):
             f'  Removing piece from {chess.square_name(square)} '
             f'to graveyard slot ({slot_x:.0f}, {slot_y:.0f})mm')
 
-        rank8_y = self.origin_y + 7 * self.sq_size
-        if slot_y - rank8_y < self.sq_size / 2.0:
+        rank8_y = self.origin_y + 7 * self.sq_y
+        if slot_y - rank8_y < self.sq_y / 2.0:
             self.get_logger().warn(
                 f'Graveyard row y={slot_y:.0f}mm is too close to rank 8 '
                 f'(y={rank8_y:.0f}mm): raise graveyard_origin_y_mm')
@@ -419,7 +423,7 @@ class MotionPlannerNode(Node):
             self._grid(square), self._occupied(board, square)))
         exit_y = route[-1][1]
         # The lane must not be inside the board, whatever the calibration
-        lane_x = max(self.edge_x, self.origin_x + 7.5 * self.sq_size)
+        lane_x = max(self.edge_x, self.origin_x + 7.5 * self.sq_x)
         route += [(lane_x, exit_y), (lane_x, slot_y), (slot_x, slot_y)]
 
         ok = self._gantry_move(src_x, src_y)
@@ -486,8 +490,8 @@ class MotionPlannerNode(Node):
         return {self._grid(sq) for sq in board.piece_map() if sq not in ignore}
 
     def _to_mm(self, points) -> List[Tuple[float, float]]:
-        return [(self.origin_x + f * self.sq_size,
-                 self.origin_y + r * self.sq_size) for f, r in points]
+        return [(self.origin_x + f * self.sq_x,
+                 self.origin_y + r * self.sq_y) for f, r in points]
 
     # ─────────────────────────────────────────────────────────────────────
     # Coordinate Math
@@ -502,16 +506,16 @@ class MotionPlannerNode(Node):
           +Y = backward toward rank 8
 
         Formula:
-          x = board_origin_x_mm + col_index * square_size_mm
-          y = board_origin_y_mm + rank_index * square_size_mm
+          x = board_origin_x_mm + col_index * square_size_x_mm
+          y = board_origin_y_mm + rank_index * square_size_y_mm
           where a=0, b=1, ..., h=7  and  rank1=0, rank8=7
         """
         col = COL_MAP.get(square[0].lower())
         row = int(square[1]) - 1
         if col is None or not (0 <= row <= 7):
             raise ValueError(f'Invalid square: {square!r}')
-        x = self.origin_x + col * self.sq_size
-        y = self.origin_y + row * self.sq_size
+        x = self.origin_x + col * self.sq_x
+        y = self.origin_y + row * self.sq_y
         return x, y
 
     # ─────────────────────────────────────────────────────────────────────

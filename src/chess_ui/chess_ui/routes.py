@@ -600,7 +600,7 @@ def register_routes(app):
         pushed = False
         node = ros_client.ros_node
         if node is not None and ros_client.HAS_RCL_PARAMS:
-            node.request_motion_planner_params(a1x, a1y, (sq_x + sq_y) / 2.0)
+            node.request_motion_planner_params(a1x, a1y, sq_x, sq_y)
             pushed = True
         try:
             state._CALIB_FILE.write_text(state.json.dumps({

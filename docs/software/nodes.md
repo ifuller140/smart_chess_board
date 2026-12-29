@@ -498,7 +498,8 @@ Angles calibrated on real hardware via `code/test_z_servo.py`'s interactive swee
 **Parameters** (from `board_map.yaml`):
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `square_size_mm` | float | 25.0 | Board square width in mm |
+| `square_size_x_mm` | float | 25.0 | Square spacing from file to file in mm |
+| `square_size_y_mm` | float | 25.0 | Square spacing from rank to rank in mm |
 | `board_origin_x_mm` | float | 20.0 | X of a1 square center from origin (mm) — calibrate on hardware |
 | `board_origin_y_mm` | float | 20.0 | Y of a1 square center from origin (mm) — calibrate on hardware |
 | `graveyard_origin_x_mm` | float | 210.0 | Graveyard zone X origin |

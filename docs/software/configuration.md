@@ -127,7 +127,8 @@ Maps chess square notation to physical X/Y coordinates.
 gantry_kinematics_node:
   ros__parameters:
     # Physical board parameters (calibrate after installation)
-    square_size_mm: 25.0           # Size of one square — measure actual board
+    square_size_x_mm: 25.0         # File-to-file spacing
+    square_size_y_mm: 25.0         # Rank-to-rank spacing
     board_origin_x_mm: 20.0        # X of a1 center from origin (left margin)
     board_origin_y_mm: 20.0        # Y of a1 center from origin (front margin)
     x_max_mm: 290.0                # X travel distance to X limit switch
@@ -138,14 +139,15 @@ gantry_kinematics_node:
 motion_planner_node:
   ros__parameters:
     # Coordinate formula:
-    #   x = board_origin_x_mm + col_index * square_size_mm  (a=0, h=7)
-    #   y = board_origin_y_mm + rank_index * square_size_mm (rank1=0, rank8=7)
+    #   x = board_origin_x_mm + col_index * square_size_x_mm  (a=0, h=7)
+    #   y = board_origin_y_mm + rank_index * square_size_y_mm (rank1=0, rank8=7)
     #
     # Estimated square centers (calibrate with gantry/square_nav test):
     #   a1: (20, 20)   h1: (195, 20)
     #   a8: (20, 195)  h8: (195, 195)
     
-    square_size_mm: 25.0
+    square_size_x_mm: 25.0         # File-to-file spacing
+    square_size_y_mm: 25.0         # Rank-to-rank spacing
     board_origin_x_mm: 20.0
     board_origin_y_mm: 20.0
     

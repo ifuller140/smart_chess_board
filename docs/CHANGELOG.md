@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 - The reference photo after the computer's move now waits `capture_settle_s` (2 s), so it no longer shows the piece on its old square (not yet verified on the Pi)
+- Board calibration keeps separate X and Y square sizes; averaging them put the h-file and rank 8 away from the calibrated h8 (not yet run on the board)
 - Homing now ends near the middle of the board (`park_x_mm`, `park_y_mm`) instead of the origin (not yet run on the board)
 - Gantry Y travel limit raised from 280 to 300 mm; a calibrated rank 8 at 284 mm was rejected as out of bounds (not yet run on the board)
 - Piece detection threshold lowered from 18 to 15 for the smaller test pieces

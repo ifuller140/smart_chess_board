@@ -139,7 +139,7 @@ if HAS_ROS:
             with state._lock:
                 s = state._state
                 saved = ((s["calib_a1_x"], s["calib_a1_y"],
-                          (s["calib_sq_x"] + s["calib_sq_y"]) / 2.0)
+                          s["calib_sq_x"], s["calib_sq_y"])
                          if s["calib_applied"] else None)
             if saved:
                 self.request_motion_planner_params(*saved)
@@ -456,7 +456,8 @@ if HAS_ROS:
                     "AwbEnable": not locked,
                 }
 
-        def request_motion_planner_params(self, origin_x_mm, origin_y_mm, sq_size_mm):
+        def request_motion_planner_params(self, origin_x_mm, origin_y_mm,
+                                          sq_x_mm, sq_y_mm):
             """Push calibrated board geometry to motion_planner_node — the node
             that actually drives the gantry during real games. Without this,
             calibrating via the Chess OS UI only affected chess_os's own local
@@ -466,7 +467,8 @@ if HAS_ROS:
                 self._pending_motion_planner_params = {
                     "board_origin_x_mm": origin_x_mm,
                     "board_origin_y_mm": origin_y_mm,
-                    "square_size_mm":    sq_size_mm,
+                    "square_size_x_mm":  sq_x_mm,
+                    "square_size_y_mm":  sq_y_mm,
                 }
 
         def _check_pending(self):
@@ -509,7 +511,8 @@ if HAS_ROS:
                 {
                     "board_origin_x_mm": ParameterType.PARAMETER_DOUBLE,
                     "board_origin_y_mm": ParameterType.PARAMETER_DOUBLE,
-                    "square_size_mm":    ParameterType.PARAMETER_DOUBLE,
+                    "square_size_x_mm":  ParameterType.PARAMETER_DOUBLE,
+                    "square_size_y_mm":  ParameterType.PARAMETER_DOUBLE,
                 },
             ):
                 self._pending_motion_planner_params = None
