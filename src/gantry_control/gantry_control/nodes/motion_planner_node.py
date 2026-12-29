@@ -6,7 +6,7 @@ Receives commands on /motion/command as "UCI FEN" strings.
 Uses the FEN to understand the full board position and execute
 the correct multi-step sequence for:
   - Normal moves (pick-and-place with corner-based obstacle routing)
-  - Captures (remove captured piece to graveyard first)
+  - Captures (take the captured piece off the board first)
   - Castling (move king, then rook)
   - En passant (remove captured pawn, then move attacker)
   - Pawn promotion (move pawn, publish PROMOTION_WAIT if computer promotes)
@@ -21,10 +21,10 @@ Coordinate System:
   rank 1 (row 0): Y = board_origin_y_mm
   rank 8 (row 7): Y = board_origin_y_mm + 7 * square_size_y_mm
 
-Graveyard Routing (capture routing):
-  Captured pieces are routed via a safe corridor outside the board
-  to a graveyard zone, one slot per captured piece.
-  Routing: source → off the h-file edge → safe_x → graveyard Y → slot X → drop.
+Capture Routing:
+  The captured piece leaves the board to the left of a7, ending
+  capture_exit_mm left of that square's center. With manual_captures it is
+  pushed into a corner of its square instead, for a person to take off.
 
 Corner-Based Obstacle Routing:
   A carried piece never passes closer than half a square to another
@@ -69,7 +69,7 @@ from std_srvs.srv import Trigger
 
 from chess_interfaces.action import MoveGantry
 from gantry_control.recovery import Leg, resume_point
-from gantry_control.routing import (route_off_right_edge, route_to_square,
+from gantry_control.routing import (route_to_left_exit, route_to_square,
                                     shove_corner, snap)
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -78,54 +78,8 @@ from gantry_control.routing import (route_off_right_edge, route_to_square,
 COL_MAP = {'a': 0, 'b': 1, 'c': 2, 'd': 3, 'e': 4, 'f': 5, 'g': 6, 'h': 7}
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Graveyard Manager
-# ─────────────────────────────────────────────────────────────────────────────
-
-class GraveyardManager:
-    """
-    Tracks available slots in the graveyard zone (off the right side of the board).
-
-    origin_x_mm is the clear lane the gantry drives up to reach a row; the
-    slots are all to its left.  Each row fills from the far (left) end, so a
-    carried piece never passes through a filled slot.
-    """
-
-    def __init__(
-        self,
-        origin_x_mm: float = 230.0,   # X of the lane right of the slots
-        origin_y_mm: float = 215.0,   # Y of graveyard row (above rank 8)
-        slot_spacing_mm: float = 22.0,
-        cols: int = 8,
-        row_spacing_mm: float = 21.0,  # 4 rows fit in y travel
-    ):
-        self._origin_x   = origin_x_mm
-        self._origin_y   = origin_y_mm
-        self._spacing    = slot_spacing_mm
-        self._cols       = cols
-        self._row_spacing = row_spacing_mm
-        self._next_slot  = 0
-
-    def reset(self):
-        self._next_slot = 0
-
-    def get_next_slot(self) -> Tuple[float, float]:
-        """
-        Get the (x_mm, y_mm) of the next available graveyard slot.
-        Slots fill left to right across each row, then move to the next
-        row (increasing Y).
-        """
-        slot = self._next_slot
-        self._next_slot += 1
-        row = slot // self._cols
-        col = slot % self._cols
-        x = self._origin_x - (self._cols - col) * self._spacing
-        y = self._origin_y + row * self._row_spacing
-        return x, y
-
-    @property
-    def slots_used(self) -> int:
-        return self._next_slot
+# Furthest left of home the gantry may go; matches x_min_mm of the kinematics
+X_MIN_MM = -20.0
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -147,35 +101,20 @@ class MotionPlannerNode(Node):
         self.declare_parameter('board_origin_y_mm', 20.0)   # Y of a1 center
         self.declare_parameter('move_speed_mm_s', 50.0)
 
-        # Safe routing corridor: X coordinate RIGHT of h-file (outside board)
-        # Used to route captures out of the board without touching any pieces
-        self.declare_parameter('board_edge_safe_x_mm', 230.0)
-
-        # Graveyard: zone where captured pieces are deposited
-        self.declare_parameter('graveyard_origin_x_mm', 230.0)
-        self.declare_parameter('graveyard_origin_y_mm', 215.0)
-        self.declare_parameter('graveyard_slot_spacing_mm', 22.0)
-        self.declare_parameter('graveyard_cols', 8)
-
         # True: captured pieces are pushed into a corner of their square, and a
         # person takes them off (game_manager_node waits for that).
-        # False: the gantry carries them to the graveyard.
-        self.declare_parameter('manual_captures', True)
+        # False: the gantry carries them off the left side of the board.
+        self.declare_parameter('manual_captures', False)
+        # How far left of the a7 center a captured piece is dropped
+        self.declare_parameter('capture_exit_mm', 25.0)
 
         self.sq_x        = self.get_parameter('square_size_x_mm').value
         self.sq_y        = self.get_parameter('square_size_y_mm').value
         self.origin_x    = self.get_parameter('board_origin_x_mm').value
         self.origin_y    = self.get_parameter('board_origin_y_mm').value
         self.move_speed  = self.get_parameter('move_speed_mm_s').value
-        self.edge_x      = self.get_parameter('board_edge_safe_x_mm').value
+        self.exit_mm     = self.get_parameter('capture_exit_mm').value
         self.manual_captures = self.get_parameter('manual_captures').value
-
-        self._graveyard = GraveyardManager(
-            origin_x_mm    = self.get_parameter('graveyard_origin_x_mm').value,
-            origin_y_mm    = self.get_parameter('graveyard_origin_y_mm').value,
-            slot_spacing_mm= self.get_parameter('graveyard_slot_spacing_mm').value,
-            cols           = self.get_parameter('graveyard_cols').value,
-        )
 
         # Live-reconfigure: without this, values pushed via SetParameters
         # (e.g. board calibration from the Chess OS UI) only update ROS's
@@ -222,7 +161,7 @@ class MotionPlannerNode(Node):
             f'Motion Planner ready — '
             f'a1=({self.origin_x}, {self.origin_y})mm, '
             f'sq={self.sq_x:.2f}x{self.sq_y:.2f}mm, speed={self.move_speed}mm/s, '
-            f'safe_edge_x={self.edge_x}mm')
+            f'manual_captures={self.manual_captures}')
 
     def _on_params_changed(self, params):
         for p in params:
@@ -236,12 +175,9 @@ class MotionPlannerNode(Node):
                 self.origin_y = float(p.value)
             elif p.name == 'move_speed_mm_s':
                 self.move_speed = float(p.value)
-            elif p.name == 'board_edge_safe_x_mm':
-                self.edge_x = float(p.value)
         self.get_logger().info(
             f'Params updated — a1=({self.origin_x}, {self.origin_y})mm, '
-            f'sq={self.sq_x:.2f}x{self.sq_y:.2f}mm, speed={self.move_speed}mm/s, '
-            f'safe_edge_x={self.edge_x}mm')
+            f'sq={self.sq_x:.2f}x{self.sq_y:.2f}mm, speed={self.move_speed}mm/s')
         return SetParametersResult(successful=True)
 
     # ─────────────────────────────────────────────────────────────────────
@@ -249,19 +185,10 @@ class MotionPlannerNode(Node):
     # ─────────────────────────────────────────────────────────────────────
 
     def _on_abort(self, msg: Bool):
-        """Receive abort signal from game_manager — stop gantry movement immediately.
-
-        Also resets the graveyard slot counter: every /motion/abort publish
-        site in game_manager_node (resign, declare_draw, new_game) is a
-        game-ending-or-resetting moment, never a mid-game event — confirmed
-        by checking every _abort_pub.publish() call site before wiring this
-        in. Without this, GraveyardManager.reset() (defined, previously never
-        called anywhere) meant back-to-back games in the same long-running
-        process kept stacking into new rows instead of reclaiming slots."""
+        """Receive abort signal from game_manager — stop gantry movement immediately."""
         if msg.data:
             self._stop_move()
-            self._graveyard.reset()
-            self.get_logger().warn('Motion abort requested — graveyard slots reset')
+            self.get_logger().warn('Motion abort requested')
 
     def _on_cancel(self, msg: Bool):
         """Stop the current move without ending the game."""
@@ -394,9 +321,13 @@ class MotionPlannerNode(Node):
                                   self._grid(src), self._grid(dst))
             return [Leg('shove', self._grid(captured), corner, others),
                     self._move_leg(src, dst, after, (corner,))]
-        return [Leg('graveyard', self._grid(captured),
-                    self._to_grid(self._graveyard.get_next_slot()), others),
+        return [Leg('exit', self._grid(captured), self._exit_point(), others),
                 self._move_leg(src, dst, after)]
+
+    def _exit_point(self) -> Tuple[float, float]:
+        """Where a captured piece is dropped, left of a7."""
+        x_mm = max(self.origin_x - self.exit_mm, X_MIN_MM)
+        return (x_mm - self.origin_x) / self.sq_x, 6.0
 
     def _move_leg(self, src: chess.Square, dst: chess.Square,
                   board: chess.Board, aside=()) -> Leg:
@@ -425,8 +356,8 @@ class MotionPlannerNode(Node):
             route = self._route(leg, start)[1:]
         elif leg.kind == 'shove':
             route = [leg.dst]
-        elif leg.kind == 'graveyard' and (start[0] > 7 or start[1] > 7.25):
-            # Already off the board: straight on to the slot
+        elif leg.kind == 'exit' and start[0] < -0.5:
+            # Already off the board: straight on to the drop point
             route = [leg.dst]
         else:
             route = self._route(leg, snap(start, leg.others))
@@ -451,16 +382,8 @@ class MotionPlannerNode(Node):
                 self.get_logger().warn('No way around the pushed piece; it may be nudged')
                 return route_to_square(start, dst, leg.others)
 
-        # Graveyard: off the h-file edge, up the clear lane, left to the slot
-        slot_x, slot_y = leg.dst
-        if slot_y - 7 < 0.5:
-            self.get_logger().warn(
-                'Graveyard row is too close to rank 8: raise graveyard_origin_y_mm')
-        route = route_off_right_edge(start, leg.others)
-        exit_y = route[-1][1]
-        # The lane must not be inside the board, whatever the calibration
-        lane = max(self._to_grid((self.edge_x, 0.0))[0], 7.5)
-        return route + [(lane, exit_y), (lane, slot_y), (slot_x, slot_y)]
+        # Captured piece: to the left edge beside a7, then straight out
+        return route_to_left_exit(start, leg.others) + [leg.dst]
 
     def _carry(self, waypoints: List[Tuple[float, float]]) -> bool:
         """Engage the magnet, drive through the waypoints, release."""

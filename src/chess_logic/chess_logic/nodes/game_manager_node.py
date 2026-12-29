@@ -172,6 +172,10 @@ class GameManagerNode(Node):
         # out of the picture and the lighting has settled.
         self.declare_parameter('capture_settle_s', 2.0)
 
+        # True if captured pieces are only pushed aside (see board_map.yaml)
+        self.declare_parameter('manual_captures', False)
+        self._manual_captures   = self.get_parameter('manual_captures').value
+
         self._settle_s          = float(self.get_parameter('capture_settle_s').value)
         self._think_time        = self.get_parameter('engine_think_time_s').value
         self._cap_timeout       = self.get_parameter('board_capture_timeout_s').value
@@ -682,7 +686,7 @@ class GameManagerNode(Node):
 
                 # The captured piece was only pushed aside: wait until the
                 # player has taken it off, so it isn't in the next reference.
-                if was_capture:
+                if was_capture and self._manual_captures:
                     if not self._wait_capture_removed():
                         continue  # new game, resign, draw or flag fall
                     if needs_promotion_wait:

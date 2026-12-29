@@ -43,6 +43,8 @@ class GantryKinematicsNode(Node):
         self.declare_parameter('steps_per_mm', 5.0)
         self.declare_parameter('max_speed_mm_s', 60.0)
         self.declare_parameter('acceleration_mm_s2', 80.0)
+        # Below zero: there is travel left of home, used to drop captured pieces
+        self.declare_parameter('x_min_mm', -20.0)
         self.declare_parameter('x_max_mm', 290.0)
         self.declare_parameter('y_max_mm', 300.0)
         self.declare_parameter('position_tolerance_mm', 1.5)
@@ -50,6 +52,7 @@ class GantryKinematicsNode(Node):
         self.steps_per_mm = float(self.get_parameter('steps_per_mm').value)
         self.max_speed_mm_s = float(self.get_parameter('max_speed_mm_s').value)
         self.accel_mm_s2 = float(self.get_parameter('acceleration_mm_s2').value)
+        self.x_min = float(self.get_parameter('x_min_mm').value)
         self.x_max = float(self.get_parameter('x_max_mm').value)
         self.y_max = float(self.get_parameter('y_max_mm').value)
         self.pos_tol = float(self.get_parameter('position_tolerance_mm').value)
@@ -159,7 +162,7 @@ class GantryKinematicsNode(Node):
         cruise_speed = min(requested_speed, self.max_speed_mm_s)
 
         # Bounds check
-        if not (0.0 <= target_x <= self.x_max) or not (0.0 <= target_y <= self.y_max):
+        if not (self.x_min <= target_x <= self.x_max) or not (0.0 <= target_y <= self.y_max):
             goal_handle.abort()
             result = MoveGantry.Result()
             result.success = False

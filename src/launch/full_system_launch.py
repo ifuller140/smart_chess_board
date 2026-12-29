@@ -167,7 +167,7 @@ def generate_launch_description():
 
         Node(package='chess_logic', executable='game_manager_node',
              name='game_manager_node',
-             parameters=[{
+             parameters=[board_map_yaml, {
                  'engine_think_time_s':     think_time,
                  'board_capture_timeout_s': 5.0,
                  'motion_timeout_s':        120.0,

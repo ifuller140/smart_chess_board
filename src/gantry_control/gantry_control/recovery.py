@@ -18,9 +18,9 @@ _SEEN_WITHIN = 0.75  # a changed square this close to a point accounts for it
 
 @dataclass(frozen=True)
 class Leg:
-    kind: str                       # 'move', 'shove' or 'graveyard'
+    kind: str                       # 'move', 'shove' or 'exit'
     src: Square
-    dst: Point                      # graveyard: the slot, off the board
+    dst: Point                      # exit: the drop point, off the board
     others: FrozenSet[Square] = frozenset()   # pieces to route around
     aside: Tuple[Point, ...] = ()             # pieces pushed into corners
 

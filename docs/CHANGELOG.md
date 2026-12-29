@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Added
+- Captured pieces are carried off the left side of the board beside a7, with no clock press needed (`manual_captures: false`; not yet run on the board). Pieces all go to the same spot, so remove each one before the next capture. Replaces the right-side graveyard. Routes no longer go left of the board at a1, a5 or a8; X may go to -20 mm (`x_min_mm`)
 - Motion error recovery (tested against a fake ROS layer on the laptop, not yet on the Pi): the game saves before and error photos to `~/.chess/motion_errors/`, homes, checks what moved and finishes the move. After 3 failed tries it waits for a clock press. The chess clock is paused meanwhile. A Chess OS E-STOP is never cleared automatically.
 
 ### Fixed (not yet verified on the Pi)

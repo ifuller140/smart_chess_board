@@ -38,37 +38,25 @@ motion_planner_node:
     # ---- Move speed ----
     move_speed_mm_s: 50.0        # Speed during game moves (mm/s)
 
-    # ---- Board edge routing for graveyard moves ----
-    # A captured piece leaves the board by the h-file edge (routed around other
-    # pieces), then drives out to this X, the clear lane up to the graveyard.
-    # The planner never uses a lane closer than the h-file edge.
-    board_edge_safe_x_mm: 230.0    # [CALIBRATED] Just past the right edge of the board
-
     # ---- Captured pieces ----
+    # false: the gantry carries it off the board to the left of a7.
     # true: push it into a corner; take it off by hand and press the clock button.
-    # false: the gantry carries it to the graveyard below.
-    manual_captures: true
+    # Must match game_manager_node's manual_captures below.
+    manual_captures: false
+    # Drop point, in mm left of the a7 center. The gantry can go about an inch
+    # there; the planner never goes further than 20 mm left of home.
+    capture_exit_mm: 25.0
 
-    # ---- Graveyard positions ----
-    # Graveyard is behind Black's pieces (high Y side, past rank 8).
-    # Pieces drive up the lane at board_edge_safe_x_mm, then left to their slot.
-    #
-    # Layout (viewed from white's perspective):
-    #   Rank 8 (back of board): y = board_origin_y_mm + 7*square_size_y_mm = 195mm
-    #   Graveyard row starts:   y = graveyard_origin_y_mm, at least half a square
-    #                           past rank 8. Calibration does NOT move it.
-    #   Graveyard columns:      to the left of graveyard_origin_x_mm, filled from
-    #                           the far (left) end of each row.
-    graveyard_origin_x_mm: 230.0    # X of the lane right of the slots
-    graveyard_origin_y_mm: 215.0    # [CALIBRATED] Y of first graveyard row (past rank 8)
-    graveyard_slot_spacing_mm: 22.0 # Spacing between captured piece slots
-    graveyard_cols: 8               # Number of columns in graveyard (supports 16 captured pieces)
+game_manager_node:
+  ros__parameters:
+    manual_captures: false
 
 gantry_kinematics_node:
   ros__parameters:
     # Physical gantry travel limits — must match homing_node's x_max_mm below;
     # measured switch to hard stop: X 12.9 in (328 mm), Y 12.5 in (317 mm).
     # The X switch has since moved a few mm inward, so X is held to 290.
+    x_min_mm: -20.0              # Left of home, for dropping captured pieces
     x_max_mm: 290.0              # Maximum X travel from origin
     y_max_mm: 300.0              # Maximum Y travel from origin
     position_tolerance_mm: 0.5   # Arrival tolerance in mm
