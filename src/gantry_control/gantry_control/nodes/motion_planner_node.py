@@ -79,7 +79,7 @@ COL_MAP = {'a': 0, 'b': 1, 'c': 2, 'd': 3, 'e': 4, 'f': 5, 'g': 6, 'h': 7}
 
 
 # Furthest left of home the gantry may go; matches x_min_mm of the kinematics
-X_MIN_MM = -20.0
+X_MIN_MM = -25.0
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -106,7 +106,7 @@ class MotionPlannerNode(Node):
         # False: the gantry carries them off the left side of the board.
         self.declare_parameter('manual_captures', False)
         # How far left of the a7 center a captured piece is dropped
-        self.declare_parameter('capture_exit_mm', 25.0)
+        self.declare_parameter('capture_exit_mm', 35.0)
 
         self.sq_x        = self.get_parameter('square_size_x_mm').value
         self.sq_y        = self.get_parameter('square_size_y_mm').value

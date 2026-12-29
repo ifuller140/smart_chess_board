@@ -43,9 +43,9 @@ motion_planner_node:
     # true: push it into a corner; take it off by hand and press the clock button.
     # Must match game_manager_node's manual_captures below.
     manual_captures: false
-    # Drop point, in mm left of the a7 center. The gantry can go about an inch
-    # there; the planner never goes further than 20 mm left of home.
-    capture_exit_mm: 25.0
+    # Drop point, in mm left of the a7 center. The planner never goes further
+    # than 25 mm left of home, so a1 must be at least 10 mm right of home.
+    capture_exit_mm: 35.0
 
 game_manager_node:
   ros__parameters:
@@ -56,7 +56,7 @@ gantry_kinematics_node:
     # Physical gantry travel limits — must match homing_node's x_max_mm below;
     # measured switch to hard stop: X 12.9 in (328 mm), Y 12.5 in (317 mm).
     # The X switch has since moved a few mm inward, so X is held to 290.
-    x_min_mm: -20.0              # Left of home, for dropping captured pieces
+    x_min_mm: -25.0              # Left of home, for dropping captured pieces
     x_max_mm: 290.0              # Maximum X travel from origin
     y_max_mm: 300.0              # Maximum Y travel from origin
     position_tolerance_mm: 0.5   # Arrival tolerance in mm
