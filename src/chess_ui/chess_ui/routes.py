@@ -198,6 +198,7 @@ def register_routes(app):
         if node is not None:
             try:
                 if ros_client.HAS_ROS:
+                    node.operator_estop_pub.publish(ros_client.Bool(data=True))
                     node.estop_pub.publish(ros_client.Bool(data=True))
                     node.vel_pub.publish(ros_client.Twist())
             except Exception as e:
@@ -217,6 +218,7 @@ def register_routes(app):
             try:
                 if ros_client.HAS_ROS:
                     node.estop_pub.publish(ros_client.Bool(data=False))
+                    node.operator_estop_pub.publish(ros_client.Bool(data=False))
             except Exception as e:
                 return jsonify({"ok": False, "msg": str(e)}), 500
         return jsonify({"ok": True})

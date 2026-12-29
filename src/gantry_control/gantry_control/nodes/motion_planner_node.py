@@ -30,8 +30,16 @@ Corner-Based Obstacle Routing:
   A carried piece never passes closer than half a square to another
   piece's center. See gantry_control/routing.py.
 
+Recovery:
+  When a move fails, the leg that failed and where its piece was left are
+  remembered. /motion/resume finishes the move from there, using the camera's
+  list of changed squares (see gantry_control/recovery.py).
+
 Topics:
   Subscribes: /motion/command   (String) — "UCI FEN" move command
+  Subscribes: /motion/resume    (String) — JSON {uci, fen, changed, scores}
+  Subscribes: /motion/cancel    (Bool)   — True to stop the current move
+  Subscribes: /gantry/pose      (Point)  — where the carriage is
   Subscribes: /motion/abort     (Bool)   — True to cancel in-progress move
   Publishes:  /motion/done      (Bool)   — True on success, False on failure
 
@@ -43,13 +51,14 @@ Service Clients:
   /servo/release (Trigger) — raise magnet clear of board
 """
 
+import json
 import threading
-import time
 from typing import List, Optional, Tuple
 
 import chess
 import rclpy
 from action_msgs.msg import GoalStatus
+from geometry_msgs.msg import Point
 from rcl_interfaces.msg import SetParametersResult
 from rclpy.action import ActionClient
 from rclpy.callback_groups import ReentrantCallbackGroup
@@ -59,7 +68,9 @@ from std_msgs.msg import Bool, String
 from std_srvs.srv import Trigger
 
 from chess_interfaces.action import MoveGantry
-from gantry_control.routing import route_off_right_edge, shove_corner, route_to_square
+from gantry_control.recovery import Leg, resume_point
+from gantry_control.routing import (route_off_right_edge, route_to_square,
+                                    shove_corner, snap)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Column letter → 0-indexed column number
@@ -178,6 +189,11 @@ class MotionPlannerNode(Node):
 
         # ── Abort flag (set by /motion/abort subscription) ──────────────────
         self._abort_requested = False
+        self._goal_handle = None     # gantry goal in progress
+        self._pose = None            # (x_mm, y_mm)
+
+        # The last move's legs and how far it got, for /motion/resume
+        self._record = None
 
         # A move runs inside _command_cb and waits there for replies. They
         # need their own callback group (and more than one thread) to arrive.
@@ -195,6 +211,12 @@ class MotionPlannerNode(Node):
         self.create_subscription(String, '/motion/command', self._command_cb, 10)
         self.create_subscription(Bool, '/motion/abort', self._on_abort, 10,
                                  callback_group=io)
+        self.create_subscription(Bool, '/motion/cancel', self._on_cancel, 10,
+                                 callback_group=io)
+        self.create_subscription(Point, '/gantry/pose', self._on_pose, 10,
+                                 callback_group=io)
+        # Same group as /motion/command, so only one move runs at a time
+        self.create_subscription(String, '/motion/resume', self._resume_cb, 10)
 
         self.get_logger().info(
             f'Motion Planner ready — '
@@ -237,9 +259,23 @@ class MotionPlannerNode(Node):
         called anywhere) meant back-to-back games in the same long-running
         process kept stacking into new rows instead of reclaiming slots."""
         if msg.data:
-            self._abort_requested = True
+            self._stop_move()
             self._graveyard.reset()
             self.get_logger().warn('Motion abort requested — graveyard slots reset')
+
+    def _on_cancel(self, msg: Bool):
+        """Stop the current move without ending the game."""
+        if msg.data:
+            self._stop_move()
+
+    def _stop_move(self):
+        self._abort_requested = True
+        handle = self._goal_handle
+        if handle is not None:
+            handle.cancel_goal_async()
+
+    def _on_pose(self, msg: Point):
+        self._pose = (msg.x, msg.y)
 
     def _command_cb(self, msg: String):
         """
@@ -273,210 +309,167 @@ class MotionPlannerNode(Node):
 
         self.get_logger().info(f'Executing move: {uci}  ({board.fen().split(" ")[0]})')
 
+        self._record = None
+        self._run(lambda: self._execute_move((uci, fen), move, board))
+
+    def _resume_cb(self, msg: String):
+        """Finish a failed move. `changed` lists the squares that differ from
+        the photo taken before it started."""
+        self._abort_requested = False
         try:
-            success = self._execute_move(move, board)
-            self._publish_done(success)
+            data = json.loads(msg.data)
+            key = (data['uci'], data['fen'])
+            move = chess.Move.from_uci(data['uci'])
+            board = chess.Board(data['fen'])
+            changed = {self._grid(chess.parse_square(n)) for n in data['changed']}
+            scores = {self._grid(chess.parse_square(n)): float(v)
+                      for n, v in data.get('scores', {}).items()}
+        except (ValueError, KeyError, TypeError) as e:
+            self.get_logger().error(f'Invalid resume command: {e}')
+            self._publish_done(False)
+            return
+
+        record = self._record
+        if record is None or record['key'] != key:
+            if changed:
+                self.get_logger().error(
+                    'Pieces have moved, but there is no record of how far this '
+                    'move got')
+                self._publish_done(False)
+                return
+            self._run(lambda: self._execute_move(key, move, board))
+            return
+
+        index, pickup = resume_point(
+            record['legs'], record['index'], record['loose'], changed, scores)
+        self.get_logger().info(
+            f'Resuming {data["uci"]} at leg {index + 1}/{len(record["legs"])}, '
+            f'piece at {pickup if pickup else "its source square"}')
+        self._run(lambda: self._run_legs(index, pickup))
+
+    def _run(self, action):
+        try:
+            self._publish_done(action())
         except Exception as e:
             self.get_logger().error(f'Move execution failed: {e}')
             self._call_servo(self._servo_release)
             self._publish_done(False)
 
     # ─────────────────────────────────────────────────────────────────────
-    # Move Classification and Execution
+    # Move Planning: a move is a list of legs, one per piece dragged
     # ─────────────────────────────────────────────────────────────────────
 
-    def _execute_move(self, move: chess.Move, board: chess.Board) -> bool:
-        is_capture    = board.is_capture(move)
-        is_castling   = board.is_castling(move)
-        is_en_passant = board.is_en_passant(move)
-        is_promotion  = move.promotion is not None
+    def _execute_move(self, key, move: chess.Move, board: chess.Board) -> bool:
+        legs = self._plan_legs(move, board)
+        self._record = {'key': key, 'legs': legs, 'index': 0, 'loose': None}
+        return self._run_legs(0, None)
 
-        self.get_logger().info(
-            f'  capture={is_capture} castle={is_castling} '
-            f'ep={is_en_passant} promo={is_promotion}')
+    def _plan_legs(self, move: chess.Move, board: chess.Board) -> List[Leg]:
+        src, dst = move.from_square, move.to_square
 
-        if is_castling:
-            return self._execute_castling(move, board)
+        if board.is_castling(move):
+            rank = chess.square_rank(src)
+            files = (7, 5) if board.is_kingside_castling(move) else (0, 3)
+            rook_from, rook_to = (chess.square(f, rank) for f in files)
+            # The rook must route around the king where it ends up
+            after_king = board.copy(stack=False)
+            after_king.set_piece_at(dst, after_king.remove_piece_at(src))
+            return [self._move_leg(src, dst, board),
+                    self._move_leg(rook_from, rook_to, after_king)]
 
-        if is_en_passant:
-            return self._execute_en_passant(move, board)
+        captured = None
+        if board.is_en_passant(move):
+            # Same rank as the attacker, on the destination file
+            captured = chess.square(chess.square_file(dst), chess.square_rank(src))
+        elif board.is_capture(move):
+            captured = dst
+        if captured is None:
+            return [self._move_leg(src, dst, board)]
 
-        aside = ()
-        if is_capture:
-            if self.manual_captures:
-                corner = self._shove_captured(
-                    move.to_square, move.from_square, move.to_square, board)
-                if corner is None:
-                    return False
-                aside = (corner,)
-                board = board.copy(stack=False)
-                board.remove_piece_at(move.to_square)
-            elif not self._capture_piece_to_graveyard(move.to_square, board):
+        after = board.copy(stack=False)
+        after.remove_piece_at(captured)
+        others = frozenset(self._occupied(board, captured))
+        if self.manual_captures:
+            corner = shove_corner(self._grid(captured), self._occupied(board),
+                                  self._grid(src), self._grid(dst))
+            return [Leg('shove', self._grid(captured), corner, others),
+                    self._move_leg(src, dst, after, (corner,))]
+        return [Leg('graveyard', self._grid(captured),
+                    self._to_grid(self._graveyard.get_next_slot()), others),
+                self._move_leg(src, dst, after)]
+
+    def _move_leg(self, src: chess.Square, dst: chess.Square,
+                  board: chess.Board, aside=()) -> Leg:
+        return Leg('move', self._grid(src), self._grid(dst),
+                   frozenset(self._occupied(board, src, dst)), tuple(aside))
+
+    # ─────────────────────────────────────────────────────────────────────
+    # Leg Execution
+    # ─────────────────────────────────────────────────────────────────────
+
+    def _run_legs(self, first: int, pickup) -> bool:
+        legs = self._record['legs']
+        for index in range(first, len(legs)):
+            self._record['index'] = index
+            self._record['loose'] = pickup
+            if not self._run_leg(legs[index], pickup):
                 return False
-
-        ok = self._pick_and_place_square(move.from_square, move.to_square, board, aside)
-        if not ok:
-            return False
-
+            pickup = None
         return True
 
-    # ─────────────────────────────────────────────────────────────────────
-    # Special Move Implementations
-    # ─────────────────────────────────────────────────────────────────────
-
-    def _execute_castling(self, move: chess.Move, board: chess.Board) -> bool:
-        king_from = move.from_square
-        king_to   = move.to_square
-
-        if board.is_kingside_castling(move):
-            rook_from = chess.H1 if board.turn == chess.WHITE else chess.H8
-            rook_to   = chess.F1 if board.turn == chess.WHITE else chess.F8
+    def _run_leg(self, leg: Leg, pickup) -> bool:
+        """Drag one piece. `pickup` is where it was left by a failed attempt."""
+        start = leg.src if pickup is None else pickup
+        if pickup is None:
+            # The first point of the route is the piece itself
+            route = self._route(leg, start)[1:]
+        elif leg.kind == 'shove':
+            route = [leg.dst]
+        elif leg.kind == 'graveyard' and (start[0] > 7 or start[1] > 7.25):
+            # Already off the board: straight on to the slot
+            route = [leg.dst]
         else:
-            rook_from = chess.A1 if board.turn == chess.WHITE else chess.A8
-            rook_to   = chess.D1 if board.turn == chess.WHITE else chess.D8
+            route = self._route(leg, snap(start, leg.others))
 
-        self.get_logger().info(
-            f'Castling: King {chess.square_name(king_from)}→{chess.square_name(king_to)}, '
-            f'Rook {chess.square_name(rook_from)}→{chess.square_name(rook_to)}')
-
-        ok = self._pick_and_place_square(king_from, king_to, board)
-        if not ok:
+        self.get_logger().info(f'  {leg.kind}: {start} → {leg.dst}')
+        # Magnet down only once the carriage is under the piece
+        if not self._gantry_move(*self._to_mm([start])[0]):
             return False
+        return self._carry(self._to_mm(route))
 
-        # The rook must route around the king where it is now
-        after_king = board.copy(stack=False)
-        after_king.set_piece_at(king_to, after_king.remove_piece_at(king_from))
-        return self._pick_and_place_square(rook_from, rook_to, after_king)
+    def _route(self, leg: Leg, start):
+        """Points to drag the leg's piece through, starting at `start`."""
+        if leg.kind == 'shove':
+            return [start, leg.dst]
 
-    def _execute_en_passant(self, move: chess.Move, board: chess.Board) -> bool:
-        src = move.from_square
-        dst = move.to_square
+        if leg.kind == 'move':
+            dst = (int(leg.dst[0]), int(leg.dst[1]))
+            try:
+                return route_to_square(start, dst, leg.others, leg.aside)
+            except ValueError:
+                # Boxed in by the pushed piece, which is coming off anyway
+                self.get_logger().warn('No way around the pushed piece; it may be nudged')
+                return route_to_square(start, dst, leg.others)
 
-        # Captured pawn is on the same rank as the attacker, on the dest file
-        src_rank    = chess.square_rank(src)
-        dst_file    = chess.square_file(dst)
-        captured_sq = chess.square(dst_file, src_rank)
-
-        self.get_logger().info(
-            f'En passant: {chess.square_name(src)}→{chess.square_name(dst)}, '
-            f'capturing pawn at {chess.square_name(captured_sq)}')
-
-        aside = ()
-        if self.manual_captures:
-            corner = self._shove_captured(captured_sq, src, dst, board)
-            if corner is None:
-                return False
-            aside = (corner,)
-        elif not self._capture_piece_to_graveyard(captured_sq, board):
-            return False
-        after_capture = board.copy(stack=False)
-        after_capture.remove_piece_at(captured_sq)
-        return self._pick_and_place_square(src, dst, after_capture, aside)
-
-    # ─────────────────────────────────────────────────────────────────────
-    # Graveyard Routing
-    # ─────────────────────────────────────────────────────────────────────
-
-    def _shove_captured(self, square: chess.Square, attacker: chess.Square,
-                        dst: chess.Square, board: chess.Board):
-        """Drag the captured piece into a corner of its square.
-
-        Returns the corner in (file, rank) coordinates, or None on failure.
-        """
-        corner = shove_corner(self._grid(square), self._occupied(board),
-                              self._grid(attacker), self._grid(dst))
-        x, y = self._to_mm([corner])[0]
-        self.get_logger().info(
-            f'  Pushing piece on {chess.square_name(square)} aside to ({x:.0f},{y:.0f})')
-        if not self._gantry_move(*self._square_to_mm(chess.square_name(square))):
-            return None
-        return corner if self._carry([(x, y)]) else None
-
-    def _capture_piece_to_graveyard(
-        self,
-        square: chess.Square,
-        board: chess.Board,
-    ) -> bool:
-        """
-        Lift piece from `square` and carry it to the next graveyard slot.
-
-        Routing (magnet engaged):
-          1. Off the h-file edge of the board, around any pieces in the way
-          2. Out to the clear lane at board_edge_safe_x
-          3. Up the lane to the graveyard row
-          4. Left along the row to the slot
-        """
-        slot_x, slot_y = self._graveyard.get_next_slot()
-        src_x,  src_y  = self._square_to_mm(chess.square_name(square))
-
-        self.get_logger().info(
-            f'  Removing piece from {chess.square_name(square)} '
-            f'to graveyard slot ({slot_x:.0f}, {slot_y:.0f})mm')
-
-        rank8_y = self.origin_y + 7 * self.sq_y
-        if slot_y - rank8_y < self.sq_y / 2.0:
+        # Graveyard: off the h-file edge, up the clear lane, left to the slot
+        slot_x, slot_y = leg.dst
+        if slot_y - 7 < 0.5:
             self.get_logger().warn(
-                f'Graveyard row y={slot_y:.0f}mm is too close to rank 8 '
-                f'(y={rank8_y:.0f}mm): raise graveyard_origin_y_mm')
-
-        route = self._to_mm(route_off_right_edge(
-            self._grid(square), self._occupied(board, square)))
+                'Graveyard row is too close to rank 8: raise graveyard_origin_y_mm')
+        route = route_off_right_edge(start, leg.others)
         exit_y = route[-1][1]
         # The lane must not be inside the board, whatever the calibration
-        lane_x = max(self.edge_x, self.origin_x + 7.5 * self.sq_x)
-        route += [(lane_x, exit_y), (lane_x, slot_y), (slot_x, slot_y)]
-
-        ok = self._gantry_move(src_x, src_y)
-        if not ok:
-            return False
-
-        return self._carry(route[1:])
-
-    # ─────────────────────────────────────────────────────────────────────
-    # Standard Pick-and-Place with Corner Routing
-    # ─────────────────────────────────────────────────────────────────────
-
-    def _pick_and_place_square(
-        self,
-        src_sq: chess.Square,
-        dst_sq: chess.Square,
-        board: Optional[chess.Board] = None,
-        aside=(),
-    ) -> bool:
-        """
-        Pick piece from src_sq and place it on dst_sq.
-
-        `board` is the position at the time of this pick-up; the route keeps
-        clear of every other piece on it.
-        """
-        src_x, src_y = self._square_to_mm(chess.square_name(src_sq))
-        dst_x, dst_y = self._square_to_mm(chess.square_name(dst_sq))
-
-        self.get_logger().info(
-            f'  Pick-and-place: {chess.square_name(src_sq)}({src_x:.0f},{src_y:.0f})'
-            f' → {chess.square_name(dst_sq)}({dst_x:.0f},{dst_y:.0f})')
-
-        ends = self._grid(src_sq), self._grid(dst_sq)
-        others = self._occupied(board, src_sq, dst_sq)
-        try:
-            route = self._to_mm(route_to_square(*ends, others, aside))
-        except ValueError:
-            # Boxed in by the pushed piece, which is coming off anyway
-            self.get_logger().warn('No way around the pushed piece; it may be nudged')
-            route = self._to_mm(route_to_square(*ends, others))
-
-        # Move to source square (magnet up, no routing needed)
-        ok = self._gantry_move(src_x, src_y)
-        if not ok:
-            return False
-
-        return self._carry(route[1:])
+        lane = max(self._to_grid((self.edge_x, 0.0))[0], 7.5)
+        return route + [(lane, exit_y), (lane, slot_y), (slot_x, slot_y)]
 
     def _carry(self, waypoints: List[Tuple[float, float]]) -> bool:
         """Engage the magnet, drive through the waypoints, release."""
-        self._call_servo(self._servo_engage)
+        if not self._call_servo(self._servo_engage):
+            return False
         for x, y in waypoints:
             if not self._gantry_move(x, y):
+                if self._pose is not None:
+                    self._record['loose'] = self._to_grid(self._pose)
                 self._call_servo(self._servo_release)
                 return False
         self._call_servo(self._servo_release)
@@ -493,30 +486,9 @@ class MotionPlannerNode(Node):
         return [(self.origin_x + f * self.sq_x,
                  self.origin_y + r * self.sq_y) for f, r in points]
 
-    # ─────────────────────────────────────────────────────────────────────
-    # Coordinate Math
-    # ─────────────────────────────────────────────────────────────────────
-
-    def _square_to_mm(self, square: str) -> Tuple[float, float]:
-        """
-        Convert a chess square name (e.g. 'e4') to gantry XY in mm.
-
-        Coordinate system (origin at bottom-left from player's view):
-          +X = rightward toward h-file / X limit switch
-          +Y = backward toward rank 8
-
-        Formula:
-          x = board_origin_x_mm + col_index * square_size_x_mm
-          y = board_origin_y_mm + rank_index * square_size_y_mm
-          where a=0, b=1, ..., h=7  and  rank1=0, rank8=7
-        """
-        col = COL_MAP.get(square[0].lower())
-        row = int(square[1]) - 1
-        if col is None or not (0 <= row <= 7):
-            raise ValueError(f'Invalid square: {square!r}')
-        x = self.origin_x + col * self.sq_x
-        y = self.origin_y + row * self.sq_y
-        return x, y
+    def _to_grid(self, point_mm) -> Tuple[float, float]:
+        return ((point_mm[0] - self.origin_x) / self.sq_x,
+                (point_mm[1] - self.origin_y) / self.sq_y)
 
     # ─────────────────────────────────────────────────────────────────────
     # Gantry Action Client
@@ -551,11 +523,16 @@ class MotionPlannerNode(Node):
             self.get_logger().error(f'Gantry goal ({x_mm:.0f},{y_mm:.0f}) rejected')
             return False
 
+        self._goal_handle = goal_handle
+        if self._abort_requested:       # arrived while the goal was being sent
+            goal_handle.cancel_goal_async()
         result_future = goal_handle.get_result_async()
         self._wait(result_future, timeout)
+        self._goal_handle = None
 
         if result_future.result() is None:
             self.get_logger().error(f'Gantry move ({x_mm:.0f},{y_mm:.0f}) timed out')
+            goal_handle.cancel_goal_async()
             return False
 
         result = result_future.result()
@@ -581,15 +558,18 @@ class MotionPlannerNode(Node):
     # Servo Helpers
     # ─────────────────────────────────────────────────────────────────────
 
-    def _call_servo(self, client, timeout: float = 3.0):
+    def _call_servo(self, client, timeout: float = 3.0) -> bool:
         if not client.wait_for_service(timeout_sec=timeout):
-            self.get_logger().warn('Servo service not available — skipping')
-            return
+            self.get_logger().warn('Servo service not available')
+            return False
         future = client.call_async(Trigger.Request())
         self._wait(future, timeout)
         result = future.result()
-        if result and not result.success:
-            self.get_logger().warn(f'Servo call: {result.message}')
+        if not result or not result.success:
+            self.get_logger().warn(
+                f'Servo call failed: {result.message if result else "no reply"}')
+            return False
+        return True
 
     # ─────────────────────────────────────────────────────────────────────
     # Publishing Helpers

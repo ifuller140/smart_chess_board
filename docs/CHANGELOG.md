@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- Motion error recovery (tested against a fake ROS layer on the laptop, not yet on the Pi): the game saves before and error photos to `~/.chess/motion_errors/`, homes, checks what moved and finishes the move. After 3 failed tries it waits for a clock press. The chess clock is paused meanwhile. A Chess OS E-STOP is never cleared automatically.
+
+### Fixed (not yet verified on the Pi)
+- Gantry ignored moves after homing mid-game: `homing_node` disabled the drivers and `stepper_driver_node` did not re-enable them
+- A move interrupted by E-STOP or a stall never ended and kept commanding the motors
+- After an E-STOP the watchdog still saw the gantry as moving and could trip again during homing
+
 ### Changed
 - The reference photo after the computer's move now waits `capture_settle_s` (2 s), so it no longer shows the piece on its old square (not yet verified on the Pi)
 - Board calibration keeps separate X and Y square sizes; averaging them put the h-file and rank 8 away from the calibrated h8 (not yet run on the board)

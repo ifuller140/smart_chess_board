@@ -28,6 +28,9 @@ Published Topics:
 
 Services:
   /perception/capture_premove  (Trigger) — store current board as pre-move reference
+  /perception/capture_error    (Trigger) — compare the board now with that
+                                  reference and save both photos; the reply
+                                  message is JSON {changed, scores}
 
 Parameters:
   diff_threshold     (float) — mean per-square LAB diff to flag as changed (default 15.0)
@@ -42,6 +45,8 @@ Parameters:
 
 import json
 import threading
+import time
+from pathlib import Path
 from typing import Optional
 
 import chess
@@ -127,6 +132,10 @@ class PieceDetectorNode(Node):
             Trigger, '/perception/capture_premove',
             self._srv_capture_premove)
 
+        self.create_service(
+            Trigger, '/perception/capture_error',
+            self._srv_capture_error)
+
         self.add_on_set_parameters_callback(self._on_params_changed)
         self.create_timer(1.0 / det_hz, self._detect_tick)
 
@@ -190,6 +199,16 @@ class PieceDetectorNode(Node):
         raw_map = {chess.square_name(sq): round(score, 1) for sq, score in square_scores}
         self._scores_pub.publish(String(data=json.dumps(raw_map)))
 
+        adjusted, changed = self._classify(square_scores)
+
+        sq_names = ','.join(chess.square_name(sq) for sq in changed)
+        self._changed_pub.publish(String(data=sq_names))
+
+        debug = self._draw_debug(warped, premove, adjusted, changed)
+        self._publish_image(debug)
+
+    def _classify(self, square_scores: list) -> tuple:
+        """Return (adjusted scores, changed squares)."""
         # Global shift compensation: subtract (median × factor) from all scores.
         # If the whole camera vibrates, all 64 squares have similar diff → median is
         # high → after subtraction all adjusted scores ≈ 0 → no false detections.
@@ -205,12 +224,44 @@ class PieceDetectorNode(Node):
         changed = [sq for sq, score in adjusted if score > self._diff_threshold]
         if self._clump_enable and changed:
             changed = self._apply_clump_filter(changed, adjusted)
+        return adjusted, changed
 
-        sq_names = ','.join(chess.square_name(sq) for sq in changed)
-        self._changed_pub.publish(String(data=sq_names))
+    # ── Motion Error Comparison ────────────────────────────────────────
 
-        debug = self._draw_debug(warped, premove, adjusted, changed)
-        self._publish_image(debug)
+    def _srv_capture_error(self, request, response):
+        with self._lock:
+            frame   = self._latest_image
+            corners = self._board_corners
+            premove = self._premove_warped
+        warped = None
+        if frame is not None and corners is not None and premove is not None:
+            warped = self._warp_board(frame, corners)
+        if warped is None:
+            response.success = False
+            response.message = 'No image, board corners or reference available'
+            return response
+
+        adjusted, changed = self._classify(
+            self._compute_square_scores(warped, premove))
+
+        folder = Path.home() / '.chess' / 'motion_errors'
+        stamp = time.strftime('%Y%m%d-%H%M%S')
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            cv2.imwrite(str(folder / f'{stamp}_before.jpg'), premove)
+            cv2.imwrite(str(folder / f'{stamp}_error.jpg'), warped)
+        except (OSError, cv2.error) as e:
+            self.get_logger().warn(f'Could not save error photos: {e}')
+
+        response.success = True
+        response.message = json.dumps({
+            'changed': [chess.square_name(sq) for sq in changed],
+            'scores': {chess.square_name(sq): round(v, 1) for sq, v in adjusted},
+        })
+        self.get_logger().info(
+            f'Error comparison: {[chess.square_name(s) for s in changed]} '
+            f'changed; photos in {folder}')
+        return response
 
     # ── Pre-move Capture Service ───────────────────────────────────────────────
 

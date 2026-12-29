@@ -32,7 +32,8 @@ State Machine States:
   EXECUTING_MOVE      → gantry executing computer's move
   HITTING_CLOCK       → clock servo pressing button
   PROMOTION_WAIT      → waiting for player to place/confirm promoted piece
-  MOTION_ERROR        → gantry move failed; paused for operator, /game/new_game to recover
+  RECOVERING          → gantry move failed; homing and finishing the move
+  MOTION_ERROR        → recovery failed; clock press tries again (or /game/new_game)
   GAME_OVER           → checkmate/stalemate/draw/flag fall/resignation
 
 Note: the game loop thread never exits on any of the above conditions —
@@ -43,6 +44,8 @@ Published Topics:
   /game_manager/state (String) — current state name (read by clock_display_node, chess_clock_node)
   /game_manager/turn  (String) — "WHITE" or "BLACK" (read by chess_clock_node)
   /motion/command     (String) — "UCI FEN" e.g. "e2e4 rnbq..." (read by motion_planner_node)
+  /motion/resume      (String) — JSON: finish a failed move (see _recover_move())
+  /motion/cancel      (Bool)   — stop the current gantry move
   /game_manager/capture_progress (String) — live status during _do_capture_board()'s
     stability wait, e.g. "Stabilizing: 2/3 consistent reads" — for chess_ui display
   /game_manager/move_candidates  (String) — JSON list of the top-3 scored legal moves
@@ -63,10 +66,14 @@ Subscribed Topics:
   /perception/square_scores    (String) — JSON per-square diff scores from piece_detector,
     used for _do_validate_move()'s confidence-scored move matching
   /game_manager/clock_event    (String) — "FLAG_WHITE" or "FLAG_BLACK" from chess_clock_node
+  /operator_estop             (Bool)   — E-STOP pressed/cleared in Chess OS
   /motion/done                 (Bool)   — motion planner completed move
 
 Service Clients:
   /gantry/home                  (Trigger)     — home gantry
+  /watchdog/reset_for_homing    (Trigger)     — clear a limit-switch stop
+  /perception/capture_error     (Trigger)     — what changed since the reference
+  /clock/pause, /clock/resume   (Trigger)     — stop the clock while recovering
   /camera/capture               (Trigger)     — trigger camera capture
   /perception/capture_premove   (Trigger)     — tell piece_detector to snapshot current board
   /clock/hit                    (Trigger)     — servo presses clock button
@@ -108,6 +115,7 @@ class GS:
     CAPTURE_WAIT         = 'CAPTURE_WAIT'
     PROMOTION_WAIT       = 'PROMOTION_WAIT'
     PROMOTION_DONE       = 'PROMOTION_DONE'
+    RECOVERING           = 'RECOVERING'
     MOTION_ERROR         = 'MOTION_ERROR'
     GAME_OVER            = 'GAME_OVER'
 
@@ -317,6 +325,22 @@ class GameManagerNode(Node):
         self._engine_client    = self.create_client(
             RequestMove, '/chess_engine/request_move')
 
+        # ── Motion error recovery ─────────────────────────────────────────
+        self.declare_parameter('motion_recovery_attempts', 3)
+        self._recovery_attempts = int(
+            self.get_parameter('motion_recovery_attempts').value)
+        self._operator_estop = False
+        self._resume_pub = self.create_publisher(String, '/motion/resume', 10)
+        self._cancel_pub = self.create_publisher(Bool, '/motion/cancel', 10)
+        self.create_subscription(
+            Bool, '/operator_estop', self._on_operator_estop, 10)
+        self._error_capture_client = self.create_client(
+            Trigger, '/perception/capture_error')
+        self._watchdog_client = self.create_client(
+            Trigger, '/watchdog/reset_for_homing')
+        self._clock_pause_client = self.create_client(Trigger, '/clock/pause')
+        self._clock_resume_client = self.create_client(Trigger, '/clock/resume')
+
         # ── Game control services (called by Chess OS) ────────────────────
         self.create_service(Trigger, '/game/start',       self._svc_start_game)
         self.create_service(Trigger, '/game/new_game',    self._svc_new_game)
@@ -367,6 +391,9 @@ class GameManagerNode(Node):
             if state in (GS.IDLE, GS.WAITING_PLAYER_MOVE, GS.PROMOTION_WAIT):
                 self.get_logger().info(f'Clock hit received (state={state})')
                 self._clock_hit_event.set()
+
+    def _on_operator_estop(self, msg: Bool):
+        self._operator_estop = msg.data
 
     def _on_white_time(self, msg: Float32):
         self._latest_white_time = float(msg.data)
@@ -635,22 +662,10 @@ class GameManagerNode(Node):
                 was_capture = self._board.is_capture(computer_move)
 
                 # ── Execute gantry move ────────────────────────────────────
-                self._transition(GS.EXECUTING_MOVE)
-                ok = self._do_execute_move(computer_move_uci, self._board.fen())
-                if self._new_game_event.is_set() or self._resign_event.is_set():
-                    continue  # new_game/resign woke this wait — handle at top, don't trust `ok`
-                if not ok:
-                    # Don't push the move to the board model — the physical
-                    # board may not match it (partial move, dropped piece).
-                    # Pause for operator intervention instead of silently
-                    # desyncing model vs. reality.
-                    self.get_logger().error(
-                        f'Motion failed for {computer_move_uci} — pausing for operator. '
-                        f'Verify the physical board, then call /game/new_game to reset.')
-                    self._result_pub.publish(String(
-                        data=f'Motion error executing {computer_move_uci} — needs operator attention'))
-                    self._transition(GS.MOTION_ERROR)
-                    continue
+                # The move is only added to the board model once it has
+                # physically happened.
+                if not self._do_computer_move(computer_move_uci):
+                    continue  # new game, resign, draw or board edit
 
                 # Apply computer move to internal board
                 # Check for pawn promotion
@@ -1022,6 +1037,179 @@ class GameManagerNode(Node):
         self._motion_done_event.clear()
         return self._motion_success
 
+    # ─────────────────────────────────────────────────────────────────────
+    # Motion error recovery
+    # ─────────────────────────────────────────────────────────────────────
+
+    def _do_computer_move(self, uci: str) -> bool:
+        """Make the computer's move, recovering from motion errors.
+
+        Returns False only if the game was reset, ended or edited meanwhile.
+        """
+        fen = self._board.fen()
+        # Photo of the board before the gantry touches it, to compare against
+        have_reference = self._do_capture_premove()
+        self._transition(GS.EXECUTING_MOVE)
+        ok = self._do_execute_move(uci, fen)
+        if self._interrupted():
+            return False
+        return ok or self._recover_move(uci, fen, have_reference)
+
+    def _recover_move(self, uci: str, fen: str, have_reference: bool) -> bool:
+        """Home and finish a failed move.
+
+        After motion_recovery_attempts failures, waits for a clock press and
+        tries again.
+        """
+        self.get_logger().error(f'Motion failed for {uci} — recovering')
+        self._cancel_pub.publish(Bool(data=True))
+        self._transition(GS.RECOVERING)
+        self._call_trigger(self._clock_pause_client)
+        try:
+            if have_reference:
+                time.sleep(self._settle_s)
+                self._capture_error()   # saves the photo of the error itself
+
+            board = chess.Board(fen)
+            move = chess.Move.from_uci(uci)
+            footprint = self._get_move_changed_squares(board, move)
+            # Squares a piece leaves: the clearest sign the move happened
+            sources = {move.from_square}
+            if board.is_castling(move):
+                rank = chess.square_rank(move.from_square)
+                sources.add(chess.square(
+                    7 if board.is_kingside_castling(move) else 0, rank))
+
+            by_hand = False    # True after the operator asked for a retry
+            while rclpy.ok():
+                for attempt in range(1, self._recovery_attempts + 1):
+                    if not have_reference:
+                        break
+                    self._transition(GS.RECOVERING)
+                    self._notify(f'Motion error on {uci}: recovering '
+                                 f'(try {attempt}/{self._recovery_attempts})')
+                    if not self._wait_operator_estop_clear():
+                        return False
+
+                    if by_hand:
+                        view = self._capture_error()
+                        if view and view[0] == footprint:
+                            self.get_logger().info('Move was finished by hand')
+                            return True
+
+                    self._call_trigger(self._watchdog_client)
+                    time.sleep(0.5)    # let every node see the stop clear
+                    homed = self._do_home()
+                    if self._interrupted():
+                        return False
+                    if not homed:
+                        time.sleep(2.0)
+                        continue
+
+                    time.sleep(self._settle_s)
+                    view = self._capture_error()
+                    if view is None:
+                        continue
+                    changed, scores = view
+                    self.get_logger().info(
+                        'Board before resuming: '
+                        + (', '.join(map(chess.square_name, sorted(changed)))
+                           or 'nothing has moved'))
+
+                    self._transition(GS.EXECUTING_MOVE)
+                    ok = self._do_resume_move(uci, fen, changed, scores)
+                    if self._interrupted():
+                        return False
+                    if not ok:
+                        self._cancel_pub.publish(Bool(data=True))
+                        continue
+
+                    time.sleep(self._settle_s)
+                    view = self._capture_error()
+                    if view is None or sources <= view[0]:
+                        return True
+                    self.get_logger().error(
+                        'Gantry finished, but the camera still sees the piece '
+                        'on its old square')
+                    break
+
+                if self._interrupted():
+                    return False
+                if self._clock_down:
+                    self._do_hit_clock()    # button up for the next press
+                self._new_press_event.clear()
+                self._transition(GS.MOTION_ERROR)
+                self._notify(
+                    f'Could not finish {uci}. Check the board, then press the '
+                    f'clock to try again, or finish the move by hand first.'
+                    if have_reference else
+                    f'Could not finish {uci} and there is no photo to recover '
+                    f'from. Correct the board or start a new game.')
+                while not self._new_press_event.wait(timeout=0.5):
+                    if self._interrupted() or not rclpy.ok():
+                        return False
+                by_hand = True
+                time.sleep(self._settle_s)  # let the hand leave the picture
+            return False
+        finally:
+            self._call_trigger(self._clock_resume_client)
+
+    def _interrupted(self) -> bool:
+        return any(e.is_set() for e in (
+            self._new_game_event, self._resign_event, self._draw_event,
+            self._flag_event, self._manual_edit_event))
+
+    def _wait_operator_estop_clear(self) -> bool:
+        """Never clear an E-STOP the operator pressed. False if interrupted."""
+        if self._operator_estop:
+            self._notify('E-STOP is on. Clear it to finish the move.')
+        while self._operator_estop:
+            if self._interrupted() or not rclpy.ok():
+                return False
+            time.sleep(0.2)
+        return True
+
+    def _do_resume_move(self, uci: str, fen: str, changed: set,
+                        scores: dict) -> bool:
+        """Ask motion_planner_node to finish a failed move."""
+        self._motion_done_event.clear()
+        self._awaiting_motion = True
+        self._resume_pub.publish(String(data=json.dumps({
+            'uci': uci,
+            'fen': fen,
+            'changed': [chess.square_name(s) for s in changed],
+            'scores': scores,
+        })))
+        completed = self._motion_done_event.wait(timeout=self._move_timeout)
+        self._awaiting_motion = False
+        self._motion_done_event.clear()
+        return completed and self._motion_success
+
+    def _capture_error(self) -> 'tuple | None':
+        """(changed squares, per-square scores) against the reference photo."""
+        result = self._call_trigger(self._error_capture_client)
+        if result is None or not result.success:
+            self.get_logger().warn('Could not compare the board with the reference')
+            return None
+        data = json.loads(result.message)
+        return ({chess.parse_square(n) for n in data['changed']}, data['scores'])
+
+    def _call_trigger(self, client, timeout: float = 5.0):
+        """The service's response, or None."""
+        if not client.wait_for_service(timeout_sec=3.0):
+            self.get_logger().warn(f'{client.srv_name} not available')
+            return None
+        future = client.call_async(Trigger.Request())
+        deadline = time.monotonic() + timeout
+        while not future.done() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        return future.result() if future.done() else None
+
+    def _notify(self, text: str):
+        """Show a message in Chess OS."""
+        self.get_logger().warn(text)
+        self._move_rejected_pub.publish(String(data=text))
+
     def _wait_capture_removed(self) -> bool:
         """Wait for the player to remove the captured piece and press the clock.
 
@@ -1253,10 +1441,12 @@ class GameManagerNode(Node):
             response.success = False
             response.message = "Resumed game needs operator acknowledgment first (/game/ack_resume)"
             return response
-        if self._state == GS.CAPTURE_WAIT:
+        if self._state in (GS.CAPTURE_WAIT, GS.MOTION_ERROR):
             self._new_press_event.set()
             response.success = True
-            response.message = 'Capture removal confirmed'
+            response.message = ('Capture removal confirmed'
+                                if self._state == GS.CAPTURE_WAIT
+                                else 'Trying the move again')
         elif self._state in (GS.IDLE, GS.PROMOTION_WAIT):
             self._clock_hit_event.set()
             response.success = True

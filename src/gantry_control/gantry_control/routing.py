@@ -81,6 +81,15 @@ def route_to_square(src: Square, dst: Square,
     return _search(src, occupied, lambda node: node == goal, _H_FILE, avoid)
 
 
+def snap(point: Point, occupied: Iterable[Square]) -> Point:
+    """The nearest routing point to `point` that is not another piece's center."""
+    blocked = {(2 * f, 2 * r) for f, r in occupied}
+    x, y = 2 * point[0], 2 * point[1]
+    node = min((n for n in _STEPS if n[0] <= _H_FILE and n not in blocked),
+               key=lambda n: (n[0] - x) ** 2 + (n[1] - y) ** 2)
+    return node[0] / 2.0, node[1] / 2.0
+
+
 def shove_corner(square: Square, occupied: Iterable[Square],
                  attacker: Square, dst: Square) -> Point:
     """The corner of `square` to push a captured piece into.
@@ -119,7 +128,7 @@ def _search(src: Square, occupied: Iterable[Square], is_goal,
             max_x: int, avoid: Iterable[Point] = ()) -> List[Point]:
     loose = [(2 * f, 2 * r) for f, r in avoid]
     blocked: Set[Square] = set(occupied) - {src}
-    start = (2 * src[0], 2 * src[1])
+    start = (round(2 * src[0]), round(2 * src[1]))
 
     # State is (node, incoming direction) so that turns can be charged.
     queue = [(0.0, start, (0, 0), [start])]

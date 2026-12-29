@@ -20,6 +20,8 @@ Publishes:
 
 Services:
   /watchdog/reset      (Trigger) — clear latched emergency stop
+  /watchdog/reset_for_homing (Trigger) — same, even with a switch pressed;
+                                 only for a caller that homes straight after
 """
 import rclpy
 from rclpy.node import Node
@@ -52,6 +54,8 @@ class GPIOWatchdogNode(Node):
 
         # Services
         self.create_service(Trigger, '/watchdog/reset', self.reset_cb)
+        self.create_service(
+            Trigger, '/watchdog/reset_for_homing', self.reset_for_homing_cb)
 
         # Heartbeat timer (1Hz)
         self.create_timer(1.0, self.heartbeat)
@@ -103,13 +107,24 @@ class GPIOWatchdogNode(Node):
                 f'Move gantry off switch first.')
             self.get_logger().warn(response.message)
         else:
-            if self.estop_latched:
-                self.estop_latched = False
-                self.estop_pub.publish(Bool(data=False))
+            self._clear_latch()
             response.success = True
             response.message = 'Emergency stop cleared'
             self.get_logger().info('Emergency stop cleared via /watchdog/reset')
         return response
+
+    def reset_for_homing_cb(self, request, response):
+        """Homing backs off a pressed switch, so it may start on one."""
+        self._clear_latch()
+        response.success = True
+        response.message = 'Emergency stop cleared for homing'
+        return response
+
+    def _clear_latch(self):
+        # Publish only if this node set the stop: never clear someone else's
+        if self.estop_latched:
+            self.estop_latched = False
+            self.estop_pub.publish(Bool(data=False))
 
     # ── Timers ─────────────────────────────────────────────────────────
 

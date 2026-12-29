@@ -286,10 +286,12 @@ class StepperDriverNode(Node):
     # ------------------------------------------------------------------
 
     def _enable_motors(self):
-        if not self._motors_enabled:
+        # Read the pin itself: homing_node shares it and disables the drivers
+        # when it finishes, so a remembered state goes stale.
+        if self.pi.read(self.motor_enable_pin) != 0:
             self.pi.write(self.motor_enable_pin, 0)
-            self._motors_enabled = True
             time.sleep(0.001)
+        self._motors_enabled = True
 
     def _disable_motors(self):
         if self._motors_enabled:
@@ -310,7 +312,11 @@ class StepperDriverNode(Node):
             self._current_vel_x = 0.0
             self._current_vel_y = 0.0
         self._disable_motors()
-        self._moving = False
+        if self._moving:
+            # Without this the watchdog still thinks the gantry is moving and
+            # trips again when homing touches a switch
+            self._moving = False
+            self.status_pub.publish(String(data='IDLE'))
 
     # ------------------------------------------------------------------
     # Emergency stop

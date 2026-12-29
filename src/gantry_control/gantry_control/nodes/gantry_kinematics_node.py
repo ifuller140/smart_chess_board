@@ -31,6 +31,9 @@ from std_msgs.msg import Bool, String
 from chess_interfaces.action import MoveGantry
 
 
+STALL_S = 3.0   # no change of position for this long fails the move
+
+
 class GantryKinematicsNode(Node):
 
     def __init__(self):
@@ -77,6 +80,15 @@ class GantryKinematicsNode(Node):
         self._x_limit = False
         self._y_limit = False
 
+        # A move that cannot finish must end, or it keeps commanding the
+        # motors and fights every later move and homing run.
+        self._estop = False
+        self._goal_number = 0    # a newer goal or a homing run ends older moves
+        self.create_subscription(Bool, '/emergency_stop', self._estop_cb, 10,
+                                  callback_group=self._fast_cb_group)
+        self.create_subscription(String, '/gantry/status', self._status_cb, 10,
+                                  callback_group=self._fast_cb_group)
+
         # Action server
         self._action_server = ActionServer(
             self,
@@ -109,6 +121,13 @@ class GantryKinematicsNode(Node):
     def _y_limit_cb(self, msg: Bool):
         self._y_limit = msg.data
 
+    def _estop_cb(self, msg: Bool):
+        self._estop = msg.data
+
+    def _status_cb(self, msg: String):
+        if msg.data == 'HOMING_STARTED':
+            self._goal_number += 1
+
     # ------------------------------------------------------------------
     # Action server
     # ------------------------------------------------------------------
@@ -132,6 +151,7 @@ class GantryKinematicsNode(Node):
         Publishes velocity commands to /stepper/velocity.
         Monitors /gantry/pose for actual position.
         """
+        self._goal_number += 1
         goal = goal_handle.request
         target_x = float(goal.target_x_mm)
         target_y = float(goal.target_y_mm)
@@ -171,6 +191,12 @@ class GantryKinematicsNode(Node):
             goal_handle.canceled()
             result.success = False
             result.message = f'Canceled at ({self.current_x:.1f}, {self.current_y:.1f})'
+        elif status != 'completed':
+            goal_handle.abort()
+            result.success = False
+            result.message = (f'{status} at '
+                              f'({self.current_x:.1f}, {self.current_y:.1f})')
+            self.get_logger().error(result.message)
         else:
             goal_handle.succeed()
             result.success = True
@@ -187,7 +213,7 @@ class GantryKinematicsNode(Node):
         Here we manage the high-level profile: ramp up while far from target,
         slow down as we approach.
 
-        Returns 'completed' or 'canceled'. Does NOT call any goal_handle
+        Returns 'completed', 'canceled', or why the move failed. Does NOT call any goal_handle
         terminal-state method (succeed/abort/canceled) — that's the sole
         responsibility of execute_callback, so a goal is never terminated
         twice.
@@ -205,11 +231,32 @@ class GantryKinematicsNode(Node):
         # v² = 2 * a * d  →  d = v² / (2a)
         ramp_dist = (cruise_speed_mm_s ** 2) / (2.0 * self.accel_mm_s2)
 
+        number = self._goal_number
+        deadline = time.monotonic() + 3.0 * total_dist / cruise_speed_mm_s + 10.0
+        last_pose = (self.current_x, self.current_y)
+        last_progress = time.monotonic()
+
         while True:
             # Check for cancellation
             if goal_handle.is_cancel_requested:
                 self._stop()
                 return 'canceled'
+
+            if number != self._goal_number:
+                # Don't publish a stop here: it would cut off the newer move
+                return 'Superseded by a new move or homing'
+
+            now = time.monotonic()
+            if (self.current_x, self.current_y) != last_pose:
+                last_pose = (self.current_x, self.current_y)
+                last_progress = now
+            failure = ('Emergency stop' if self._estop
+                       else 'Carriage not moving' if now - last_progress > STALL_S
+                       else 'Move took too long' if now > deadline
+                       else None)
+            if failure:
+                self._stop()
+                return failure
 
             dx = target_x - self.current_x
             dy = target_y - self.current_y

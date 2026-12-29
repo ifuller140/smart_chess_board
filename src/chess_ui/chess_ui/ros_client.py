@@ -85,6 +85,8 @@ if HAS_ROS:
             self.vel_pub       = self.create_publisher(Twist,    "/stepper/velocity",       10)
             self.cmd_pub       = self.create_publisher(RosPoint, "/stepper/command",        10)
             self.estop_pub     = self.create_publisher(Bool,     "/emergency_stop",         10)
+            # Tells game_manager a stop is deliberate, so it won't auto-clear it
+            self.operator_estop_pub = self.create_publisher(Bool, "/operator_estop",        10)
             self.reset_pos_pub = self.create_publisher(Bool,     "/stepper/reset_position", 10)
             self.set_time_pub  = self.create_publisher(Float32,  "/clock/set_time",         10)
             # Manual corner-drag override — a correction path for when
