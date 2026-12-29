@@ -44,7 +44,7 @@ motion_planner_node:
     board_edge_safe_x_mm: 230.0    # [CALIBRATED] Just past the right edge of the board
 
     # ---- Captured pieces ----
-    # true: take the piece off by hand, then press the clock button.
+    # true: push it into a corner; take it off by hand and press the clock button.
     # false: the gantry carries it to the graveyard below.
     manual_captures: true
 

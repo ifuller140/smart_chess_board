@@ -3,7 +3,7 @@ import random
 import pytest
 
 from gantry_control.routing import (route_off_right_edge, route_to_square,
-                                    segment_distance)
+                                    segment_distance, shove_corner)
 
 ALL = [(f, r) for f in range(8) for r in range(8)]
 
@@ -43,3 +43,21 @@ def test_crowded_boards():
         route = route_off_right_edge(src, others)
         assert route[-1][0] == 7.5
         assert_clear(route, others, max_x=7.5)
+
+
+def test_capture_routes_around_the_shoved_piece():
+    rng = random.Random(2)
+    shut_in = 0
+    for _ in range(2000):
+        src, dst, *others = rng.sample(ALL, rng.randint(2, 32))
+        corner = shove_corner(dst, others + [src, dst], src, dst)
+        assert abs(corner[0] - dst[0]) == abs(corner[1] - dst[1]) == 0.5
+        assert -0.5 <= corner[0] <= 7 and 0 <= corner[1] <= 7
+        try:
+            route = route_to_square(src, dst, others, [corner])
+        except ValueError:
+            shut_in += 1
+            continue
+        assert route[0] == src and route[-1] == dst
+        assert_clear(route, others + [corner])
+    assert shut_in < 20

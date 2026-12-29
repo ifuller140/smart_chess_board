@@ -480,6 +480,10 @@ body.showcase #debug-view{display:none}
       </div>
 
       <!-- Promotion banner -->
+      <div class="promo-banner" id="capture-banner" style="border-color:var(--warn)">
+        <div style="font-size:.85em;color:var(--warn)">Take your pushed-aside piece off the board, then press the clock button.</div>
+      </div>
+
       <div class="promo-banner" id="promo-banner">
         <div class="promo-title">&#9837; Pawn Promotion</div>
 
@@ -2181,7 +2185,7 @@ var STATE_LBL = {
   'IDLE':'Idle','WAITING_PLAYER_MOVE':'Waiting for Player',
   'CAPTURING_BOARD':'Capturing','VALIDATING_MOVE':'Validating',
   'CALCULATING_RESPONSE':'Engine Thinking…','EXECUTING_MOVE':'Executing Move',
-  'HITTING_CLOCK':'Hitting Clock','PROMOTION_WAIT':'Promotion Wait',
+  'HITTING_CLOCK':'Hitting Clock','CAPTURE_WAIT':'Remove Captured Piece','PROMOTION_WAIT':'Promotion Wait',
   'GAME_OVER':'Game Over'
 };
 
@@ -2357,6 +2361,8 @@ function pollStatus() {
       resumeBanner.className = 'promo-banner' + (d.resume_pending_ack ? ' visible' : '');
     }
 
+    var capBanner = document.getElementById('capture-banner');
+    if (capBanner) capBanner.className = 'promo-banner' + (d.game_state === 'CAPTURE_WAIT' ? ' visible' : '');
     // ── Promotion banner ──────────────────────────────────────────
     var promoBanner  = document.getElementById('promo-banner');
     if (promoBanner) {

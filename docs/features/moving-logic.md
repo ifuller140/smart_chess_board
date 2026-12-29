@@ -16,8 +16,11 @@ are the original design sketches.
 - A carried piece never passes closer than half a square to another piece's
   center, using 0, 45 and 90 degree segments. So two piece bases must together
   be narrower than one square.
-- `manual_captures: true` (current setting): the planner waits while you take the
-  captured piece off and press the clock button. The next two points apply when false.
+- `manual_captures: true` (current setting): the gantry drags the captured piece
+  into a corner of its square, then brings the capturing piece in around it. The
+  game then waits (no time limit) for you to take the piece off and press the
+  clock button, takes a new camera reference, and the clock servo presses back.
+  The next two points apply when false.
 - Captured pieces leave by the h-file edge, drive up a clear lane at
   `board_edge_safe_x_mm`, then move left to their slot. Rows fill from the far end.
 - Calibration does not move the graveyard. `graveyard_origin_y_mm` must be at

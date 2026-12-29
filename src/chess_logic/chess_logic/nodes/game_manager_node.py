@@ -105,6 +105,7 @@ class GS:
     CALCULATING_RESPONSE = 'CALCULATING_RESPONSE'
     EXECUTING_MOVE       = 'EXECUTING_MOVE'
     HITTING_CLOCK        = 'HITTING_CLOCK'
+    CAPTURE_WAIT         = 'CAPTURE_WAIT'
     PROMOTION_WAIT       = 'PROMOTION_WAIT'
     PROMOTION_DONE       = 'PROMOTION_DONE'
     MOTION_ERROR         = 'MOTION_ERROR'
@@ -159,6 +160,11 @@ class GameManagerNode(Node):
         # back a clock that chess_clock_node itself never lost track of).
         self.declare_parameter('time_per_player_s', 600.0)
 
+        # Wait after a clock press before looking at the board, so the hand is
+        # out of the picture and the lighting has settled.
+        self.declare_parameter('capture_settle_s', 2.0)
+
+        self._settle_s          = float(self.get_parameter('capture_settle_s').value)
         self._think_time        = self.get_parameter('engine_think_time_s').value
         self._cap_timeout       = self.get_parameter('board_capture_timeout_s').value
         self._stability_count   = int(self.get_parameter('capture_stability_count').value)
@@ -185,6 +191,8 @@ class GameManagerNode(Node):
 
         # ── Threading events (callbacks → game loop) ──────────────────────
         self._clock_hit_event       = threading.Event()
+        self._new_press_event       = threading.Event()  # button went down
+        self._clock_down            = False
         self._board_state_event     = threading.Event()
         self._motion_done_event     = threading.Event()
         self._flag_event            = threading.Event()
@@ -346,6 +354,9 @@ class GameManagerNode(Node):
 
     def _on_clock_hit(self, msg: Bool):
         """Human pressed the chess clock button."""
+        if msg.data and not self._clock_down:
+            self._new_press_event.set()
+        self._clock_down = msg.data
         if msg.data:
             if self._resumed_pending_ack:
                 self.get_logger().warn(
@@ -621,6 +632,7 @@ class GameManagerNode(Node):
                         continue
 
                 computer_move = chess.Move.from_uci(computer_move_uci)
+                was_capture = self._board.is_capture(computer_move)
 
                 # ── Execute gantry move ────────────────────────────────────
                 self._transition(GS.EXECUTING_MOVE)
@@ -653,6 +665,14 @@ class GameManagerNode(Node):
                 self._publish_board_fen()
                 self._persist_state()
 
+                # The captured piece was only pushed aside: wait until the
+                # player has taken it off, so it isn't in the next reference.
+                if was_capture:
+                    if not self._wait_capture_removed():
+                        continue  # new game, resign, draw or flag fall
+                    if needs_promotion_wait:
+                        self._do_hit_clock()  # button up for the next press
+
                 # If computer promoted (black pawn to rank 1), wait for user
                 if needs_promotion_wait:
                     self._pending_promotion_is_human = False
@@ -666,6 +686,7 @@ class GameManagerNode(Node):
                     # Resume the chess clock before continuing
                     self._state_pub.publish(String(data=GS.PROMOTION_DONE))
                     self._transition(GS.EXECUTING_MOVE)
+                    time.sleep(self._settle_s)  # that was a clock press by hand
 
                 # Check game end after computer move
                 game_end = self._check_game_end()
@@ -678,6 +699,11 @@ class GameManagerNode(Node):
                     self._end_game(game_end)
                     continue
 
+                # Fresh reference for the next round. Taken before the clock
+                # press, while the player is still waiting for their turn.
+                self._pre_move_fen = self._board.fen()
+                self._do_capture_premove()
+
                 # ── Hit clock to pass turn to human ───────────────────────
                 self._transition(GS.HITTING_CLOCK)
                 if not self._do_hit_clock():
@@ -687,10 +713,6 @@ class GameManagerNode(Node):
 
                 # ── Switch clock to human ─────────────────────────────────
                 self._publish_turn('WHITE')
-
-                # Update pre-move FEN and capture fresh board reference for next round
-                self._pre_move_fen = self._board.fen()
-                self._do_capture_premove()
 
                 # ── Back to waiting player ────────────────────────────────
                 self._transition(GS.WAITING_PLAYER_MOVE)
@@ -739,6 +761,8 @@ class GameManagerNode(Node):
         self.get_logger().info(
             f'Capturing post-move board image (waiting for '
             f'{self._stability_count} consecutive stable reads)...')
+
+        time.sleep(self._settle_s)
 
         self._board_state_event.clear()
         self._board_state_history = []
@@ -995,6 +1019,25 @@ class GameManagerNode(Node):
         self._motion_done_event.clear()
         return self._motion_success
 
+    def _wait_capture_removed(self) -> bool:
+        """Wait for the player to remove the captured piece and press the clock.
+
+        No timeout. Returns False if the game is reset or ended meanwhile.
+        """
+        if self._clock_down:
+            self._do_hit_clock()  # still down from their turn: pop it up
+        self._new_press_event.clear()
+        self._transition(GS.CAPTURE_WAIT)
+        self.get_logger().info('Take the captured piece off, then press the clock')
+        while rclpy.ok():
+            if any(e.is_set() for e in (self._new_game_event, self._resign_event,
+                                        self._draw_event, self._flag_event)):
+                return False
+            if self._new_press_event.wait(timeout=0.5):
+                time.sleep(self._settle_s)  # let the hand leave the picture
+                return True
+        return False
+
     def _wait_promotion_confirm(self) -> bool:
         """
         Block (with periodic flag/resign polling) until the player presses the
@@ -1207,7 +1250,11 @@ class GameManagerNode(Node):
             response.success = False
             response.message = "Resumed game needs operator acknowledgment first (/game/ack_resume)"
             return response
-        if self._state in (GS.IDLE, GS.PROMOTION_WAIT):
+        if self._state == GS.CAPTURE_WAIT:
+            self._new_press_event.set()
+            response.success = True
+            response.message = 'Capture removal confirmed'
+        elif self._state in (GS.IDLE, GS.PROMOTION_WAIT):
             self._clock_hit_event.set()
             response.success = True
             response.message = f"Game start triggered from state {self._state}"

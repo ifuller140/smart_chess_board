@@ -8,12 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 - Piece detection threshold lowered from 18 to 15 for the smaller test pieces
-- Captured pieces are removed by hand for now: take the piece off, press the clock button (`manual_captures`)
+- Captures: the gantry pushes your piece into a corner of its square and brings its own piece in; take yours off and press the clock, with no time limit (not yet run on the board)
 - Magnet servo replaced and its direction flipped (higher angle is now down): engage 170, release 135
 - Piece routing moved to `gantry_control/routing.py`; graveyard rows fill from the far end (not yet run on the board)
 - `code/test_z_servo.py` can now step the angle, cycle, hold, ramp and use hardware PWM
 
 ### Fixed
+- Vision waits 2 s after your clock press (`capture_settle_s`), and takes the next reference before the computer presses the clock, to keep hands out of the picture (not yet verified on the Pi)
 - Gantry moves overshooting and swinging back: the stepper driver now takes the newest velocity command without waiting for its motion tick (not yet verified on the Pi)
 - Jog and moves work again after re-homing: homing cleared the stepper driver's waveforms, and the driver then deleted each new one as it sent it (not yet verified on the Pi)
 - Saved manual board corners are now loaded again after a restart (`board_detector_node` looked in the wrong folder once installed)

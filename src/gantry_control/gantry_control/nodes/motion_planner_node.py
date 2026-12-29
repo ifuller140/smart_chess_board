@@ -33,7 +33,6 @@ Corner-Based Obstacle Routing:
 Topics:
   Subscribes: /motion/command   (String) — "UCI FEN" move command
   Subscribes: /motion/abort     (Bool)   — True to cancel in-progress move
-  Subscribes: /limit_switch/clock_hit (Bool) — "captured piece removed" (manual_captures)
   Publishes:  /motion/done      (Bool)   — True on success, False on failure
 
 Action Client:
@@ -60,8 +59,7 @@ from std_msgs.msg import Bool, String
 from std_srvs.srv import Trigger
 
 from chess_interfaces.action import MoveGantry
-from gantry_control.routing import route_off_right_edge, route_to_square
-
+from gantry_control.routing import route_off_right_edge, shove_corner, route_to_square
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Column letter → 0-indexed column number
@@ -147,11 +145,10 @@ class MotionPlannerNode(Node):
         self.declare_parameter('graveyard_slot_spacing_mm', 22.0)
         self.declare_parameter('graveyard_cols', 8)
 
-        # True: a person takes captured pieces off and presses the clock button.
+        # True: captured pieces are pushed into a corner of their square, and a
+        # person takes them off (game_manager_node waits for that).
         # False: the gantry carries them to the graveyard.
         self.declare_parameter('manual_captures', True)
-        # Must stay under game_manager_node's motion_timeout_s (120 s)
-        self.declare_parameter('manual_capture_timeout_s', 90.0)
 
         self.sq_size     = self.get_parameter('square_size_mm').value
         self.origin_x    = self.get_parameter('board_origin_x_mm').value
@@ -159,7 +156,6 @@ class MotionPlannerNode(Node):
         self.move_speed  = self.get_parameter('move_speed_mm_s').value
         self.edge_x      = self.get_parameter('board_edge_safe_x_mm').value
         self.manual_captures = self.get_parameter('manual_captures').value
-        self.manual_capture_timeout = self.get_parameter('manual_capture_timeout_s').value
 
         self._graveyard = GraveyardManager(
             origin_x_mm    = self.get_parameter('graveyard_origin_x_mm').value,
@@ -181,9 +177,6 @@ class MotionPlannerNode(Node):
         # ── Abort flag (set by /motion/abort subscription) ──────────────────
         self._abort_requested = False
 
-        self._clock_down = False
-        self._clock_pressed = threading.Event()
-
         # A move runs inside _command_cb and waits there for replies. They
         # need their own callback group (and more than one thread) to arrive.
         io = ReentrantCallbackGroup()
@@ -199,8 +192,6 @@ class MotionPlannerNode(Node):
         # Format: "UCI FEN"  e.g.  "e2e4 rnbqkbnr/.../w KQkq - 0 1"
         self.create_subscription(String, '/motion/command', self._command_cb, 10)
         self.create_subscription(Bool, '/motion/abort', self._on_abort, 10,
-                                 callback_group=io)
-        self.create_subscription(Bool, '/limit_switch/clock_hit', self._on_clock, 10,
                                  callback_group=io)
 
         self.get_logger().info(
@@ -245,25 +236,6 @@ class MotionPlannerNode(Node):
             self._abort_requested = True
             self._graveyard.reset()
             self.get_logger().warn('Motion abort requested — graveyard slots reset')
-
-    def _on_clock(self, msg: Bool):
-        if msg.data and not self._clock_down:
-            self._clock_pressed.set()
-        self._clock_down = msg.data
-
-    def _wait_for_manual_removal(self, square: chess.Square) -> bool:
-        """Wait for a person to take the captured piece and press the clock."""
-        name = chess.square_name(square)
-        self._clock_pressed.clear()
-        self.get_logger().warn(
-            f'TAKE THE PIECE OFF {name.upper()}, then press the clock button')
-
-        deadline = time.monotonic() + self.manual_capture_timeout
-        while time.monotonic() < deadline and not self._abort_requested:
-            if self._clock_pressed.wait(timeout=0.1):
-                return True
-        self.get_logger().error(f'No confirmation that {name} was cleared')
-        return False
 
     def _command_cb(self, msg: String):
         """
@@ -325,12 +297,20 @@ class MotionPlannerNode(Node):
         if is_en_passant:
             return self._execute_en_passant(move, board)
 
+        aside = ()
         if is_capture:
-            ok = self._remove_captured(move.to_square, board)
-            if not ok:
+            if self.manual_captures:
+                corner = self._shove_captured(
+                    move.to_square, move.from_square, move.to_square, board)
+                if corner is None:
+                    return False
+                aside = (corner,)
+                board = board.copy(stack=False)
+                board.remove_piece_at(move.to_square)
+            elif not self._capture_piece_to_graveyard(move.to_square, board):
                 return False
 
-        ok = self._pick_and_place_square(move.from_square, move.to_square, board)
+        ok = self._pick_and_place_square(move.from_square, move.to_square, board, aside)
         if not ok:
             return False
 
@@ -377,21 +357,36 @@ class MotionPlannerNode(Node):
             f'En passant: {chess.square_name(src)}→{chess.square_name(dst)}, '
             f'capturing pawn at {chess.square_name(captured_sq)}')
 
-        ok = self._remove_captured(captured_sq, board)
-        if not ok:
+        aside = ()
+        if self.manual_captures:
+            corner = self._shove_captured(captured_sq, src, dst, board)
+            if corner is None:
+                return False
+            aside = (corner,)
+        elif not self._capture_piece_to_graveyard(captured_sq, board):
             return False
         after_capture = board.copy(stack=False)
         after_capture.remove_piece_at(captured_sq)
-        return self._pick_and_place_square(src, dst, after_capture)
+        return self._pick_and_place_square(src, dst, after_capture, aside)
 
     # ─────────────────────────────────────────────────────────────────────
     # Graveyard Routing
     # ─────────────────────────────────────────────────────────────────────
 
-    def _remove_captured(self, square: chess.Square, board: chess.Board) -> bool:
-        if self.manual_captures:
-            return self._wait_for_manual_removal(square)
-        return self._capture_piece_to_graveyard(square, board)
+    def _shove_captured(self, square: chess.Square, attacker: chess.Square,
+                        dst: chess.Square, board: chess.Board):
+        """Drag the captured piece into a corner of its square.
+
+        Returns the corner in (file, rank) coordinates, or None on failure.
+        """
+        corner = shove_corner(self._grid(square), self._occupied(board),
+                              self._grid(attacker), self._grid(dst))
+        x, y = self._to_mm([corner])[0]
+        self.get_logger().info(
+            f'  Pushing piece on {chess.square_name(square)} aside to ({x:.0f},{y:.0f})')
+        if not self._gantry_move(*self._square_to_mm(chess.square_name(square))):
+            return None
+        return corner if self._carry([(x, y)]) else None
 
     def _capture_piece_to_graveyard(
         self,
@@ -442,6 +437,7 @@ class MotionPlannerNode(Node):
         src_sq: chess.Square,
         dst_sq: chess.Square,
         board: Optional[chess.Board] = None,
+        aside=(),
     ) -> bool:
         """
         Pick piece from src_sq and place it on dst_sq.
@@ -456,9 +452,14 @@ class MotionPlannerNode(Node):
             f'  Pick-and-place: {chess.square_name(src_sq)}({src_x:.0f},{src_y:.0f})'
             f' → {chess.square_name(dst_sq)}({dst_x:.0f},{dst_y:.0f})')
 
-        route = self._to_mm(route_to_square(
-            self._grid(src_sq), self._grid(dst_sq),
-            self._occupied(board, src_sq, dst_sq)))
+        ends = self._grid(src_sq), self._grid(dst_sq)
+        others = self._occupied(board, src_sq, dst_sq)
+        try:
+            route = self._to_mm(route_to_square(*ends, others, aside))
+        except ValueError:
+            # Boxed in by the pushed piece, which is coming off anyway
+            self.get_logger().warn('No way around the pushed piece; it may be nudged')
+            route = self._to_mm(route_to_square(*ends, others))
 
         # Move to source square (magnet up, no routing needed)
         ok = self._gantry_move(src_x, src_y)

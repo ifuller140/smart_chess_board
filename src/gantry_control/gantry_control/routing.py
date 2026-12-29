@@ -70,10 +70,43 @@ _STEPS = _build_steps()
 
 
 def route_to_square(src: Square, dst: Square,
-                    occupied: Iterable[Square]) -> List[Point]:
-    """Waypoints from src to dst, including both ends."""
+                    occupied: Iterable[Square],
+                    avoid: Iterable[Point] = ()) -> List[Point]:
+    """Waypoints from src to dst, including both ends.
+
+    `avoid` lists pieces that are not on a square center, such as one pushed
+    into a corner.
+    """
     goal = (2 * dst[0], 2 * dst[1])
-    return _search(src, occupied, lambda node: node == goal, _H_FILE)
+    return _search(src, occupied, lambda node: node == goal, _H_FILE, avoid)
+
+
+def shove_corner(square: Square, occupied: Iterable[Square],
+                 attacker: Square, dst: Square) -> Point:
+    """The corner of `square` to push a captured piece into.
+
+    Only corners the gantry can reach (not below rank 1, above rank 8 or past
+    the h-file).  Prefers one that leaves a route from `attacker` to `dst`
+    (they differ from `square` for en passant), then the fewest neighboring
+    pieces, then the corner farthest from the attacker.
+    """
+    others = set(occupied) - {square, attacker}
+    f, r = square
+    corners = [(f + df, r + dr) for df in (-0.5, 0.5) for dr in (-0.5, 0.5)
+               if f + df <= 7 and 0 <= r + dr <= 7]
+
+    def cost(c):
+        near = sum(abs(o[0] - c[0]) == 0.5 and abs(o[1] - c[1]) == 0.5
+                   for o in others)
+        far = (c[0] - attacker[0]) ** 2 + (c[1] - attacker[1]) ** 2
+        try:
+            route_to_square(attacker, dst, others, [c])
+            shut_in = False
+        except ValueError:
+            shut_in = True
+        return shut_in, near, -far
+
+    return min(corners, key=cost)
 
 
 def route_off_right_edge(src: Square,
@@ -83,7 +116,8 @@ def route_off_right_edge(src: Square,
 
 
 def _search(src: Square, occupied: Iterable[Square], is_goal,
-            max_x: int) -> List[Point]:
+            max_x: int, avoid: Iterable[Point] = ()) -> List[Point]:
+    loose = [(2 * f, 2 * r) for f, r in avoid]
     blocked: Set[Square] = set(occupied) - {src}
     start = (2 * src[0], 2 * src[1])
 
@@ -100,6 +134,9 @@ def _search(src: Square, occupied: Iterable[Square], is_goal,
 
         for step, nxt, length, blockers in _STEPS[node]:
             if nxt[0] > max_x or not blocked.isdisjoint(blockers):
+                continue
+            if any(segment_distance(node, nxt, p) < _CLEARANCE - 1e-9
+                   for p in loose):
                 continue
             new_cost = cost + length
             if heading not in ((0, 0), step):
