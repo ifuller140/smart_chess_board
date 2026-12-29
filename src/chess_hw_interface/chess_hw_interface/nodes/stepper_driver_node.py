@@ -225,6 +225,11 @@ class StepperDriverNode(Node):
             Bool, '/stepper/reset_position', self._reset_position_cb, 10,
             callback_group=self._motion_cb_group)
 
+        # Homing parks away from the origin, then reports where it is
+        self.set_pos_sub = self.create_subscription(
+            Point, '/stepper/set_position', self._set_position_cb, 10,
+            callback_group=self._motion_cb_group)
+
         # Velocity control timer
         self._vel_timer = self.create_timer(
             self.velocity_tick_ms / 1000.0, self._velocity_tick,
@@ -253,6 +258,13 @@ class StepperDriverNode(Node):
             self._pos_steps_b = 0
             self.get_logger().info("Position reset to (0, 0)")
             self._publish_pose()
+
+    def _set_position_cb(self, msg: Point):
+        """Set the step counters to a known X/Y position in mm."""
+        self._pos_steps_a = round((msg.x + msg.y) * self._steps_per_mm)
+        self._pos_steps_b = round((msg.y - msg.x) * self._steps_per_mm)
+        self.get_logger().info(f"Position set to ({msg.x:.1f}, {msg.y:.1f}) mm")
+        self._publish_pose()
 
     def _publish_pose(self):
         """Publish current X/Y position in mm from step counters."""

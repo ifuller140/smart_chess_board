@@ -40,6 +40,7 @@ from rclpy.callback_groups import MutuallyExclusiveCallbackGroup, ReentrantCallb
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from std_srvs.srv import Trigger
+from geometry_msgs.msg import Point
 from std_msgs.msg import Bool, String
 
 from chess_hw_interface.gpio_lock import GantryPinLock
@@ -108,6 +109,9 @@ class HomingNode(Node):
         # Must match gantry_kinematics_node's x_max_mm — see board_map.yaml.
         self.declare_parameter('x_max_mm',          290.0)
         self.declare_parameter('steps_per_mm',      5.0)
+        # Where the carriage waits after homing, in mm from the origin
+        self.declare_parameter('park_x_mm',         160.0)
+        self.declare_parameter('park_y_mm',         160.0)
 
         # ── Read all parameters ────────────────────────────────────────────
         self.motorA_dir    = self.get_parameter('motorA_dir_pin').value
@@ -174,9 +178,9 @@ class HomingNode(Node):
 
         self.status_pub = self.create_publisher(String, '/gantry/status', 10)
 
-        # Publish Bool True here to reset stepper driver position counter to (0,0)
-        self._reset_pos_pub = self.create_publisher(
-            Bool, '/stepper/reset_position', 10)
+        # Tells the stepper driver where the carriage is after homing (mm)
+        self._set_pos_pub = self.create_publisher(
+            Point, '/stepper/set_position', 10)
 
         self.estop_sub = self.create_subscription(
             Bool, '/emergency_stop', self.estop_callback, 10,
@@ -592,17 +596,17 @@ class HomingNode(Node):
             self.get_logger().error('    Y precision approach did not re-trigger limit')
             return False
 
-    def _drive_to_origin(self):
+    def _drive_to_park(self, x_mm: float, y_mm: float) -> bool:
         """
-        After homing, gantry is at (X_MAX, 0).
-        Drive X back to 0 (bottom-left corner = logical origin).
+        After homing, gantry is at (X_MAX, 0). Drive to the park position.
+
+        Returns False if the move was cut short by the emergency stop or a limit.
         """
-        x_steps = int(self._x_max_mm * self._steps_per_mm)
-        self.get_logger().info(
-            f'  Driving to origin: moving -{x_steps} steps in X '
-            f'({self._x_max_mm:.0f} mm leftward)...')
-        self._move_x(-x_steps, self.SPEED_SLOW)
-        self.get_logger().info('  At origin (0, 0)')
+        x_steps = int((self._x_max_mm - x_mm) * self._steps_per_mm)
+        y_steps = int(y_mm * self._steps_per_mm)
+        self.get_logger().info(f'  Driving to park position ({x_mm:.0f}, {y_mm:.0f}) mm...')
+        return (self._move_x(-x_steps, self.SPEED_SLOW)
+                and self._move_y(y_steps, self.SPEED_SLOW))
 
     # ──────────────────────────────────────────────────────────────────────
     # Service callback
@@ -639,22 +643,28 @@ class HomingNode(Node):
             response.message = 'X homing failed — limit not reached'
             return response
 
-        # ── Drive to coordinate origin (0, 0) = bottom-left ──────────────
-        # We're currently at (X_MAX, 0). Drive X leftward to X=0.
-        self.get_logger().info('Step 3/3: Drive to coordinate origin')
-        self._drive_to_origin()
+        # ── Drive to the park position ────────────────────────────────────
+        # The origin (0, 0) is still the bottom-left corner; we just stop
+        # elsewhere and tell the stepper driver where that is.
+        self.get_logger().info('Step 3/3: Drive to park position')
+        park_x = float(self.get_parameter('park_x_mm').value)
+        park_y = float(self.get_parameter('park_y_mm').value)
+        if not self._drive_to_park(park_x, park_y):
+            self._pub_status('HOMING_FAILED')
+            response.success = False
+            response.message = 'Homing failed — move to park position was interrupted'
+            return response
 
-        # ── Reset stepper driver step counter ─────────────────────────────
-        # Gantry is now physically at (0, 0). Tell stepper driver.
-        self._reset_pos_pub.publish(Bool(data=True))
-        time.sleep(0.05)   # let the stepper driver process the reset
+        self._set_pos_pub.publish(Point(x=park_x, y=park_y))
+        time.sleep(0.05)   # let the stepper driver process it
 
         self.is_homed = True
         self._pub_status('HOMED')
-        self.get_logger().info('=== Homing complete — origin (0, 0) set ===')
+        self.get_logger().info(
+            f'=== Homing complete — parked at ({park_x:.0f}, {park_y:.0f}) mm ===')
 
         response.success = True
-        response.message = 'Homing complete. Gantry at (0, 0).'
+        response.message = f'Homing complete. Gantry at ({park_x:.0f}, {park_y:.0f}).'
         return response
 
     def _pub_status(self, status: str):

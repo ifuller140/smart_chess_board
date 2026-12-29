@@ -81,6 +81,9 @@ homing_node:
     # to drive back from the X limit switch to logical X=0 after homing.
     x_max_mm: 290.0
     steps_per_mm: 5.0
+    # Where the carriage waits after homing (about the middle of the board)
+    park_x_mm: 160.0
+    park_y_mm: 160.0
 
 stepper_driver_node:
   ros__parameters:

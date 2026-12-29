@@ -702,6 +702,9 @@ class GameManagerNode(Node):
                 # Fresh reference for the next round. Taken before the clock
                 # press, while the player is still waiting for their turn.
                 self._pre_move_fen = self._board.fen()
+                # Let the camera feed catch up, or the reference can still
+                # show the piece on its old square
+                time.sleep(self._settle_s)
                 self._do_capture_premove()
 
                 # ── Hit clock to pass turn to human ───────────────────────

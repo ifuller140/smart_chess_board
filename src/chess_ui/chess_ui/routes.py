@@ -169,8 +169,6 @@ def register_routes(app):
         if isinstance(resp, tuple):
             return resp
         with state._lock:
-            state._state["gantry_x"]     = 0.0
-            state._state["gantry_y"]     = 0.0
             state._state["gantry_homed"] = True
         return resp
 
