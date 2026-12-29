@@ -10,9 +10,10 @@ Orchestrates the entire game flow:
 
 Game Flow Per Turn:
   Human presses clock after moving
+    → Tell clock: computer's turn (WHITE stops, BLACK starts)
     → Capture board state via camera
-    → Infer and validate human's move (vs pre-move board state)
-    → Tell clock: computer's turn (BLACK clock starts)
+    → Infer and validate human's move (vs pre-move board state);
+      if that fails, give the clock back to WHITE
     → Ask chess engine for computer's response
     → Tell motion planner to execute move
     → Wait for move completion
@@ -177,6 +178,10 @@ class GameManagerNode(Node):
         self._manual_captures   = self.get_parameter('manual_captures').value
 
         self._settle_s          = float(self.get_parameter('capture_settle_s').value)
+        # Shorter wait before the reference photo after the computer's move
+        self.declare_parameter('reference_settle_s', 1.5)
+        self._reference_settle_s = float(
+            self.get_parameter('reference_settle_s').value)
         self._think_time        = self.get_parameter('engine_think_time_s').value
         self._cap_timeout       = self.get_parameter('board_capture_timeout_s').value
         self._stability_count   = int(self.get_parameter('capture_stability_count').value)
@@ -591,6 +596,15 @@ class GameManagerNode(Node):
                     self._pre_move_fen = self._board.fen()
                     self._publish_board_fen()
 
+                # New game, draw and board edits also wake the wait above
+                if (self._new_game_event.is_set() or self._draw_event.is_set()
+                        or self._manual_edit_event.is_set()):
+                    continue
+
+                # Stop the player's clock now: the photos and everything after
+                # them are on the computer's time
+                self._publish_turn('BLACK')
+
                 # ── Capture board state ───────────────────────────────────
                 self._transition(GS.CAPTURING_BOARD)
                 ok = self._do_capture_board()
@@ -598,6 +612,7 @@ class GameManagerNode(Node):
                     continue  # new_game/resign woke this wait — handle at top, don't trust `ok`
                 if not ok:
                     self.get_logger().warn('Board capture timed out — asking for retry')
+                    self._publish_turn('WHITE')
                     self._transition(GS.WAITING_PLAYER_MOVE)
                     continue
 
@@ -609,6 +624,7 @@ class GameManagerNode(Node):
                         'Could not determine valid move — please try again')
                     self._move_rejected_pub.publish(String(
                         data='Move not recognized — verify the board and press the clock again'))
+                    self._publish_turn('WHITE')
                     self._transition(GS.WAITING_PLAYER_MOVE)
                     continue
 
@@ -643,9 +659,6 @@ class GameManagerNode(Node):
                     self.get_logger().info(f'Game over: {game_end}')
                     self._end_game(game_end)
                     continue
-
-                # ── Switch clock to computer ──────────────────────────────
-                self._publish_turn('BLACK')
 
                 # ── Calculate engine response ─────────────────────────────
                 self._transition(GS.CALCULATING_RESPONSE)
@@ -723,7 +736,7 @@ class GameManagerNode(Node):
                 self._pre_move_fen = self._board.fen()
                 # Let the camera feed catch up, or the reference can still
                 # show the piece on its old square
-                time.sleep(self._settle_s)
+                time.sleep(self._reference_settle_s)
                 self._do_capture_premove()
 
                 # ── Hit clock to pass turn to human ───────────────────────

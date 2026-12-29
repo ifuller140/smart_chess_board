@@ -205,10 +205,11 @@ class ChessClockNode(Node):
 
     def _set_active(self, player: str):
         """Switch the ticking clock to 'WHITE' or 'BLACK'."""
+        self._charge()      # up to the press, not just the last whole tick
         self._clock_state = player
-        self._last_tick = time.monotonic()
         self._flag_fired = False
         self.get_logger().info(f'Clock now ticking for: {player}')
+        self._publish()     # freeze the display of the side that stopped
 
     def _stop(self):
         """Stop the clock (no ticking)."""
@@ -218,6 +219,7 @@ class ChessClockNode(Node):
     def _pause(self):
         """Pause the clock, saving state for resume."""
         if self._clock_state != 'PAUSED':
+            self._charge()
             self._paused_state = self._clock_state
             self._clock_state = 'PAUSED'
             self.get_logger().info(f'Clock paused (saving state: {self._paused_state})')
@@ -231,6 +233,11 @@ class ChessClockNode(Node):
 
     def _tick(self):
         """1Hz timer: decrement active player's clock and check for flag fall."""
+        self._charge()
+        self._publish()
+
+    def _charge(self):
+        """Take the time since the last call off the running clock."""
         now = time.monotonic()
 
         if self._clock_state == 'WHITE':
@@ -251,8 +258,6 @@ class ChessClockNode(Node):
             # STOPPED or PAUSED — update tick reference so we don't
             # count the stopped period as elapsed when we resume
             self._last_tick = now
-
-        self._publish()
 
     def _fire_flag(self, loser: str):
         """Publish a flag fall event and stop the clock."""
