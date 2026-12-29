@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - After an E-STOP the watchdog still saw the gantry as moving and could trip again during homing
 
 ### Changed
+- Z servo release angle lowered from 135° to 120° (not yet run on the Pi)
 - Your clock stops as soon as you press it; photos and waits count on the computer's time. It restarts if the move is not recognized (not yet run on the Pi)
 - The reference photo after the computer's move now waits `reference_settle_s` (1.5 s), so it no longer shows the piece on its old square (not yet verified on the Pi)
 - Board calibration keeps separate X and Y square sizes; averaging them put the h-file and rank 8 away from the calibrated h8 (not yet run on the board)

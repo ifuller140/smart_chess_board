@@ -247,14 +247,14 @@ servo_node:
   ros__parameters:
     servo_pin: 12              # BCM pin (hardware PWM)
     engage_angle_deg: 170.0    # Drag position — magnet close to board
-    release_angle_deg: 135.0   # Clear position — magnet away from board
+    release_angle_deg: 120.0   # Clear position — magnet away from board
     movement_time: 0.5         # Seconds to wait for servo to reach position
 ```
 
 > [!NOTE]
 > Calibrate `engage_angle_deg` so the magnet is close enough to the board
 > surface to attract a chess piece through the board material. Current
-> values (170°/135°) were found via `code/test_z_servo.py`'s interactive
+> values (170°/135°, release later lowered to 120°) were found via `code/test_z_servo.py`'s interactive
 > angle sweep on real hardware.
 
 ---
