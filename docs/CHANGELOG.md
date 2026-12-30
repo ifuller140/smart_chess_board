@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - After an E-STOP the watchdog still saw the gantry as moving and could trip again during homing
 
 ### Changed
+- Captured pieces travel 13 mm past the board edge, not 20 mm, before moving up to a7 (not yet run on the Pi)
 - Captured pieces are dropped 55 mm left of a7 instead of 40 mm, where X travel allows (not yet run on the Pi)
 - Captured pieces are dragged off the board with the Z servo at 159° (`capture_engage_angle_deg`); other moves stay at 170° (not yet run on the Pi)
 - Z servo release angle lowered from 135° to 120° (not yet run on the Pi)

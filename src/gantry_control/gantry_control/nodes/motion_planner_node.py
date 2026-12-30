@@ -111,7 +111,7 @@ class MotionPlannerNode(Node):
         # How far left of the a7 center a captured piece is dropped
         self.declare_parameter('capture_exit_mm', 55.0)
         # How far past the board edge it travels to a7's height
-        self.declare_parameter('capture_lane_mm', 20.0)
+        self.declare_parameter('capture_lane_mm', 13.0)
 
         self.sq_x        = self.get_parameter('square_size_x_mm').value
         self.sq_y        = self.get_parameter('square_size_y_mm').value

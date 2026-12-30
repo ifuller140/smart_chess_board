@@ -49,7 +49,7 @@ motion_planner_node:
     capture_exit_mm: 55.0
     # The piece leaves the board between the a5/a6 line and the top of rank 7,
     # and travels to a7's height this far past the board edge.
-    capture_lane_mm: 20.0
+    capture_lane_mm: 13.0
 
 game_manager_node:
   ros__parameters:
