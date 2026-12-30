@@ -7,6 +7,7 @@ servo control (no software PWM).
 
 Services:
   /servo/engage  (Trigger) — drag position, magnet actuates a piece
+  /servo/engage_capture (Trigger) — drag position for taking a captured piece off
   /servo/release (Trigger) — clear position, magnet does not interact with pieces
 
 Positions are calibrated in degrees (see code/test_z_servo.py for the
@@ -43,11 +44,14 @@ class ServoNode(Node):
         # Parameters
         self.declare_parameter('servo_pin', 12)
         self.declare_parameter('engage_angle_deg', 170.0)   # Drag position — magnet actuates piece
+        self.declare_parameter('capture_engage_angle_deg', 159.0)  # Dragging a captured piece off
         self.declare_parameter('release_angle_deg', 120.0)  # Clear position — no piece interaction
         self.declare_parameter('movement_time', 0.5)
 
         self.servo_pin = self.get_parameter('servo_pin').value
         self.engage_pw = angle_to_pulsewidth(self.get_parameter('engage_angle_deg').value)
+        self.capture_engage_pw = angle_to_pulsewidth(
+            self.get_parameter('capture_engage_angle_deg').value)
         self.release_pw = angle_to_pulsewidth(self.get_parameter('release_angle_deg').value)
         self.move_time = self.get_parameter('movement_time').value
 
@@ -78,6 +82,9 @@ class ServoNode(Node):
         # Services
         self.engage_srv = self.create_service(
             Trigger, '/servo/engage', self.engage_callback,
+            callback_group=self._servo_cb_group)
+        self.engage_capture_srv = self.create_service(
+            Trigger, '/servo/engage_capture', self.engage_capture_callback,
             callback_group=self._servo_cb_group)
         self.release_srv = self.create_service(
             Trigger, '/servo/release', self.release_callback,
@@ -113,7 +120,14 @@ class ServoNode(Node):
 
     def engage_callback(self, request, response):
         self.get_logger().info("Engaging Magnet (Down)")
-        success = self.set_servo(self.engage_pw)
+        return self._engage(self.engage_pw, response)
+
+    def engage_capture_callback(self, request, response):
+        self.get_logger().info("Engaging Magnet (captured piece)")
+        return self._engage(self.capture_engage_pw, response)
+
+    def _engage(self, pulse_width_us: int, response):
+        success = self.set_servo(pulse_width_us)
 
         if success:
             self.current_state = "engaged"

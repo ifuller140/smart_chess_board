@@ -35,6 +35,7 @@ servo_node:
     servo_pin: 12                 # Z-Axis Servo (Hardware PWM)
     # Calibrated via code/test_z_servo.py interactive sweep on real hardware.
     engage_angle_deg: 170.0       # Drag position — magnet actuates a piece
+    capture_engage_angle_deg: 159.0  # Drag position while taking a captured piece off the board
     release_angle_deg: 120.0      # Clear position — no piece interaction while moving
     movement_time: 0.5            # Seconds to wait for movement
 

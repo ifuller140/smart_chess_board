@@ -50,6 +50,7 @@ Action Client:
 
 Service Clients:
   /servo/engage  (Trigger) — lower magnet to board
+  /servo/engage_capture (Trigger) — lower it for dragging a captured piece off
   /servo/release (Trigger) — raise magnet clear of board
 """
 
@@ -148,6 +149,8 @@ class MotionPlannerNode(Node):
 
         # ── Service clients ─────────────────────────────────────────────────
         self._servo_engage  = self.create_client(Trigger, '/servo/engage', callback_group=io)
+        self._servo_engage_capture = self.create_client(
+            Trigger, '/servo/engage_capture', callback_group=io)
         self._servo_release = self.create_client(Trigger, '/servo/release', callback_group=io)
 
         # ── Subscriptions ────────────────────────────────────────────────
@@ -385,7 +388,9 @@ class MotionPlannerNode(Node):
         # Magnet down only once the carriage is under the piece
         if not self._gantry_move(*self._to_mm([start])[0]):
             return False
-        return self._carry(self._to_mm(route))
+        engage = (self._servo_engage_capture if leg.kind == 'exit'
+                  else self._servo_engage)
+        return self._carry(self._to_mm(route), engage)
 
     def _route(self, leg: Leg, start):
         """Points to drag the leg's piece through, starting at `start`."""
@@ -404,9 +409,9 @@ class MotionPlannerNode(Node):
         route = route_to_left_exit(start, leg.others)
         return route + self._exit_tail(route[-1][1], leg.dst)
 
-    def _carry(self, waypoints: List[Tuple[float, float]]) -> bool:
+    def _carry(self, waypoints: List[Tuple[float, float]], engage) -> bool:
         """Engage the magnet, drive through the waypoints, release."""
-        if not self._call_servo(self._servo_engage):
+        if not self._call_servo(engage):
             return False
         for x, y in waypoints:
             if not self._gantry_move(x, y):

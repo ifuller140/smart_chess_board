@@ -247,6 +247,7 @@ servo_node:
   ros__parameters:
     servo_pin: 12              # BCM pin (hardware PWM)
     engage_angle_deg: 170.0    # Drag position — magnet close to board
+    capture_engage_angle_deg: 159.0  # Dragging a captured piece off the board
     release_angle_deg: 120.0   # Clear position — magnet away from board
     movement_time: 0.5         # Seconds to wait for servo to reach position
 ```

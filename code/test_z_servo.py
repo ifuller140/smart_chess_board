@@ -46,7 +46,7 @@ def main():
         print("Cannot connect to pigpiod. Start it with: sudo pigpiod")
         sys.exit(1)
 
-    engage, release = 170.0, 135.0  # match pins.yaml
+    engage, release = 170.0, 120.0  # match pins.yaml
     angle = release
     hold = False
     hw_pwm = False
