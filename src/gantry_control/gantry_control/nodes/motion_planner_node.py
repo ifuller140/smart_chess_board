@@ -109,7 +109,7 @@ class MotionPlannerNode(Node):
         # False: the gantry carries them off the left side of the board.
         self.declare_parameter('manual_captures', False)
         # How far left of the a7 center a captured piece is dropped
-        self.declare_parameter('capture_exit_mm', 40.0)
+        self.declare_parameter('capture_exit_mm', 55.0)
         # How far past the board edge it travels to a7's height
         self.declare_parameter('capture_lane_mm', 20.0)
 

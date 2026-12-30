@@ -44,8 +44,9 @@ motion_planner_node:
     # Must match game_manager_node's manual_captures below.
     manual_captures: false
     # Drop point, in mm left of the a7 center. The planner never goes further
-    # than 30 mm left of home, so a1 must be at least 10 mm right of home.
-    capture_exit_mm: 40.0
+    # than 30 mm left of home, so a1 must be at least 25 mm right of home
+    # for the full distance.
+    capture_exit_mm: 55.0
     # The piece leaves the board between the a5/a6 line and the top of rank 7,
     # and travels to a7's height this far past the board edge.
     capture_lane_mm: 20.0
