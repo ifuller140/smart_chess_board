@@ -3,7 +3,7 @@
 A physical chess board that plays back. You move a piece and press the clock; a camera works out what you played, Stockfish picks a reply, and a magnet under the board drags its piece into place.
 
 <p align="center">
-  <img src="docs/images/timelapse.gif" alt="Time lapse of a game played against the board" width="360">
+  <img src="docs/images/timelapse.webp" alt="Time lapse of a game played against the board" width="480">
   <br>
   <em>Time lapse of a game against the board</em>
 </p>
