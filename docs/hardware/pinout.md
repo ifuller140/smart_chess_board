@@ -73,7 +73,7 @@ stepper_driver:
 
 | Function | BCM | Physical | Direction | Notes |
 |----------|-----|----------|-----------|-------|
-| DIR | 27 | 13 | OUTPUT | LOW = Forward, HIGH = Reverse (inverted for CoreXY) |
+| DIR | 27 | 13 | OUTPUT | LOW = Forward, HIGH = Reverse (inverted for H-bot) |
 | STEP | 22 | 15 | OUTPUT | Rising edge = 1 step |
 
 ### Stepper Motor B (A4988 Driver + NEMA 11)
@@ -86,7 +86,7 @@ stepper_driver:
 
 | Function | BCM | Physical | Direction | Notes |
 |----------|-----|----------|-----------|-------|
-| DIR | 6 | 31 | OUTPUT | LOW = Forward, HIGH = Reverse (inverted for CoreXY) |
+| DIR | 6 | 31 | OUTPUT | LOW = Forward, HIGH = Reverse (inverted for H-bot) |
 | STEP | 5 | 29 | OUTPUT | Rising edge = 1 step |
 
 ### Z-Axis Servo (Permanent Magnet)

@@ -24,7 +24,7 @@ from .tests.test_camera import CameraTest
 from .tests.test_clock import ClockTest
 from .tests.test_clock_display import ClockDisplayTest
 from .tests.test_gantry import (
-    GantryCoreXYDirectionTest,
+    GantryHBotDirectionTest,
     GantryDiagonalSyncTest,
     GantryEnableHoldTest,
     GantryFullTest,
@@ -174,7 +174,7 @@ CATEGORY_REGISTRY: Dict[str, Dict[str, Type[HardwareTest]]] = {
         'pulse': GantryPulseIntegrityTest,
         'motor_a': GantryMotorATest,
         'motor_b': GantryMotorBTest,
-        'corexy': GantryCoreXYDirectionTest,
+        'hbot': GantryHBotDirectionTest,
         'speed_sweep': GantrySpeedSweepTest,
         'repeatability': GantryRepeatabilityTest,
         'enable_hold': GantryEnableHoldTest,
@@ -287,7 +287,7 @@ def list_tests():
     print('  4) gantry/pulse           Check pulse timing jitter')
     print('  5) gantry/motor_a + motor_b')
     print('  6) gantry/lockstep        Both motors sync — hardware validation')
-    print('  7) gantry/corexy          Verify axis direction mapping')
+    print('  7) gantry/hbot            Verify axis direction mapping')
     print('  8) gantry/diagonal_sync   Diagonal motion — no X/Y wobble')
     print('  9) gantry/speed_sweep     Identify stall zones')
     print(' 10) gantry/square_return   Return-to-origin accuracy')

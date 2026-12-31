@@ -7,7 +7,7 @@
 Build an automated chess board that can:
 1. Detect when a human player makes a move (via camera)
 2. Calculate the optimal response (via chess engine)
-3. Physically move the piece (via CoreXY gantry with a servo-lowered permanent magnet)
+3. Physically move the piece (via H-bot gantry with a servo-lowered permanent magnet)
 4. Capture pieces and move them to a graveyard area
 5. Manage game timing with physical chess clocks
 
@@ -112,9 +112,9 @@ stateDiagram-v2
     GAME_OVER --> IDLE: Reset
 ```
 
-## CoreXY Kinematics
+## H-bot Kinematics
 
-The gantry uses CoreXY belting for X/Y motion:
+The gantry uses H-bot belting for X/Y motion:
 
 ```
 Motor A steps = X_steps + Y_steps

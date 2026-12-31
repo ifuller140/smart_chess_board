@@ -23,7 +23,7 @@ _CORNERS_FILE = _ROOT / "manual_corners.json"
 
 # ── Test catalogue ────────────────────────────────────────────────────────────
 TEST_CATALOGUE: Dict[str, List[str]] = {
-    "gantry": ["full","limits","pulse","motor_a","motor_b","corexy",
+    "gantry": ["full","limits","pulse","motor_a","motor_b","hbot",
                "speed_sweep","repeatability","enable_hold","homing",
                "manual","lockstep","diagonal_sync","square_return",
                "raw_motor","timing_sweep","square_nav","calibrate"],

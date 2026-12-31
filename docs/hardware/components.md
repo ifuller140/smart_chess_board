@@ -111,7 +111,7 @@
 ```
 To step the motor:
 1. Set DIR pin LOW (forward) or HIGH (reverse)
-   NOTE: DIR polarity is INVERTED for this CoreXY layout
+   NOTE: DIR polarity is INVERTED for this H-bot layout
    (LOW = positive/forward direction)
 2. Pulse STEP pin: LOW → HIGH → LOW
 3. Each rising edge = 1 step

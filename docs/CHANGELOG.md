@@ -125,7 +125,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `.agent/workflows/` for reusable task workflows
 - ROS 2 package structure for all major subsystems
 - Reorganized documentation into centralized `docs/` directory
-- Gantry hardware test suite reorganized into focused diagnostics (`limits`, `pulse`, `motor_a`, `motor_b`, `corexy`, `speed_sweep`, `repeatability`, `enable_hold`, `homing`, `manual`, `full`)
+- Gantry hardware test suite reorganized into focused diagnostics (`limits`, `pulse`, `motor_a`, `motor_b`, `hbot`, `speed_sweep`, `repeatability`, `enable_hold`, `homing`, `manual`, `full`)
 - Manual gantry UI updated with live step-delay tuning and ramped stepping behavior
 - Stepper driver defaults tuned for Linux userspace stability (longer DIR/STEP timing, safer minimum delay, acceleration ramp)
 - Homing node now explicitly controls A4988 `ENABLE` pin
@@ -145,7 +145,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Added
 - Initial ROS 2 package structure
 - Basic node skeletons for all major components
-- CoreXY kinematics design
+- H-bot kinematics design
 - GPIO pin configuration template (`pins.yaml`)
 - Software architecture documentation
 

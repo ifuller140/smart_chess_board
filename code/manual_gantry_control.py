@@ -58,7 +58,7 @@ def move_both(dirA, dirB, steps, delay=0.002):
         step_motor(motorB_pins, dirB, delay)
 
 # ==========================
-# COREXY MOVEMENT FUNCTIONS
+# H-BOT MOVEMENT FUNCTIONS
 # ==========================
 def move_x(steps, delay=0.002):
     """Move X-axis: both motors same direction."""

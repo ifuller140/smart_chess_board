@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Homing Node for CoreXY Gantry with NEMA 11 + A4988 Drivers.
+Homing Node for H-bot Gantry with NEMA 11 + A4988 Drivers.
 
 Implements Prusa-style homing using pigpio DMA for step pulses:
   1. Disengage magnet (raise servo) before homing
@@ -58,7 +58,7 @@ def angle_to_pulsewidth(degrees: float) -> int:
 
 class HomingNode(Node):
     """
-    Handles homing sequence for CoreXY gantry.
+    Handles homing sequence for H-bot gantry.
 
     Uses pigpio DMA wave chains for synchronized motor stepping and
     small-batch moves with limit switch checks for safe homing.
@@ -430,14 +430,14 @@ class HomingNode(Node):
                     pass
 
     # ──────────────────────────────────────────────────────────────────────
-    # CoreXY motion helpers (small-batch with limit checks)
+    # H-bot motion helpers (small-batch with limit checks)
     # ──────────────────────────────────────────────────────────────────────
 
     def _move_x(self, steps: int, speed_percent: int, batch_size: int = None) -> bool:
         """
         Move in the X direction in small batches, checking X limit each batch.
 
-        CoreXY kinematics:
+        H-bot kinematics:
           +X (rightward, toward X limit): Motor A positive, Motor B negative
           -X (leftward, toward origin):   Motor A negative, Motor B positive
 
@@ -459,7 +459,7 @@ class HomingNode(Node):
                     return False
                 batch = min(batch_size, remaining)
                 dx = sign * batch
-                # CoreXY: +X → A=+dx, B=-dx
+                # H-bot: +X → A=+dx, B=-dx
                 self._step_both(dx, -dx, speed_percent)
                 remaining -= batch
         finally:
@@ -471,7 +471,7 @@ class HomingNode(Node):
         """
         Move in the Y direction in small batches, checking Y limit each batch.
 
-        CoreXY kinematics:
+        H-bot kinematics:
           +Y (backward/away from player, toward rank 8): Motor A positive, Motor B positive
           -Y (forward/toward player, toward Y limit):    Motor A negative, Motor B negative
 
@@ -493,7 +493,7 @@ class HomingNode(Node):
                     return False
                 batch = min(batch_size, remaining)
                 dy = sign * batch
-                # CoreXY: +Y → A=+dy, B=+dy
+                # H-bot: +Y → A=+dy, B=+dy
                 self._step_both(dy, dy, speed_percent)
                 remaining -= batch
         finally:

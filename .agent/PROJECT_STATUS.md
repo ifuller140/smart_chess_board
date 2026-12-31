@@ -12,7 +12,7 @@
 
 - **All 14 ROS nodes** across `chess_hw_interface`, `gantry_control`, `chess_perception`, `chess_logic` are fully implemented — no stubs, `NotImplementedError`, or mock bodies remain.
 - **Hardware layer** (`chess_hw_interface`): `stepper_driver_node` (pigpio DMA wave chains), `servo_node` (magnet lift), `clock_servo_node`, `clock_display_node` (dual TM1637), `limit_switch_node`, `gpio_watchdog_node`.
-- **Gantry layer** (`gantry_control`): `gantry_kinematics_node` (CoreXY, trapezoidal profile, `MoveGantry` action server), `homing_node` (Prusa-style fast→backoff→precision, corrected coordinate system), `motion_planner_node` (BFS corner routing implemented, not just scaffolded).
+- **Gantry layer** (`gantry_control`): `gantry_kinematics_node` (H-bot, trapezoidal profile, `MoveGantry` action server), `homing_node` (Prusa-style fast→backoff→precision, corrected coordinate system), `motion_planner_node` (BFS corner routing implemented, not just scaffolded).
 - **Perception layer** (`chess_perception`): `camera_node` (picamera2/gstreamer/v4l2 backends), `board_detector_node`, `piece_detector_node` (score-based diff detection, clump filtering).
 - **Logic layer** (`chess_logic`): `game_manager_node` (775-line real state machine — move validation, capture/castling/en passant/promotion handling, service-based start/new-game/resign), `chess_engine_node` (real Stockfish integration via `python-chess`, skill-level/difficulty setting, random-move fallback if engine unavailable).
 - **Interfaces**: consolidated into one package, `chess_interfaces` (`BoardState.msg`, `RequestMove.srv`, `MoveGantry.action`). This satisfies the old "create a unified `smart_chess_interfaces` package" initiative below — it happened, just under a different name. Orphaned duplicate `.action`/`.srv` files in `gantry_control`/`chess_logic` and the dead `chess_perception_upload` package have been removed (2026-07-08 cleanup).
@@ -166,7 +166,7 @@ _Last Updated: 2026-07-09_
 **Verified on the real board:** camera feed, clock button, both servos, limit switches, manual board corners (camera sits on the rank 8 side, so handles are rotated 180 degrees), frame-diff change detection, both motors, all four move directions, real `/gantry/home`.
 
 **Hardware facts**
-- The gantry is an H-bot, not CoreXY. The motor equations are the same. The two motor plugs were swapped to un-mirror X.
+- The gantry is an H-bot. The motor equations are the same. The two motor plugs were swapped to un-mirror X.
 - A4988 sense resistors are R100; Vref set to 0.33 V on one driver (confirm the other).
 - Switches and clock displays are powered from 3.3V (moved off 5V).
 - Motor supply is a 12 V 2000 mAh NiMH pack; the gantry stalls when it runs low (seen at 9 V).

@@ -3,7 +3,7 @@
 Pigpio-based stepper motor control for hardware tests.
 
 Uses DMA wave chains for jitter-free, hardware-timed step pulses.
-Both motors always step in a SINGLE wave so CoreXY motion is truly
+Both motors always step in a SINGLE wave so H-bot motion is truly
 simultaneous — no inter-motor lag.
 
 Requirements:
@@ -78,7 +78,7 @@ class PigpioStepper:
     Pigpio-based stepper motor controller with DMA wave chain generation.
 
     Both motors always step in the SAME wave pulse, guaranteeing truly
-    simultaneous CoreXY motion.  The full speed profile (accel → cruise →
+    simultaneous H-bot motion.  The full speed profile (accel → cruise →
     decel) is pre-computed and uploaded as a wave chain that the DMA engine
     executes in hardware — Python is not in the loop during motion.
     """
@@ -362,7 +362,7 @@ class PigpioStepper:
         The entire motion (acceleration, cruise, deceleration) is built
         as a single wave chain and executed in hardware.  Both motors'
         step edges are always in the same pulse, guaranteeing synchronous
-        CoreXY motion.
+        H-bot motion.
 
         Args:
             steps_a: Steps for motor A (negative = reverse)
@@ -399,13 +399,13 @@ class PigpioStepper:
 
     def move_xy(self, dx_steps: int, dy_steps: int, speed_percent: Optional[int] = None):
         """
-        Move along both X and Y axes simultaneously (CoreXY).
+        Move along both X and Y axes simultaneously (H-bot).
 
         This is the primary motion method.  Diagonal, cardinal, and any
         arbitrary vector are all handled by a single wave chain with both
         motors stepping in lock-step.
 
-        CoreXY mapping (Motor A bottom-left, Motor B top-right):
+        H-bot mapping (Motor A bottom-left, Motor B top-right):
             +X (right): A+, B-
             +Y (up):    A+, B+
 
@@ -422,7 +422,7 @@ class PigpioStepper:
 
     def move_x(self, steps: int, speed_percent: Optional[int] = None):
         """
-        Move along X axis (CoreXY).
+        Move along X axis (H-bot).
 
         +X (right): A+, B-
         """
@@ -430,14 +430,14 @@ class PigpioStepper:
 
     def move_y(self, steps: int, speed_percent: Optional[int] = None):
         """
-        Move along Y axis (CoreXY).
+        Move along Y axis (H-bot).
 
         +Y (up): A+, B+
         """
         self.move_xy(0, steps, speed_percent)
 
     def step_single_motor(self, motor: str, steps: int, speed_percent: Optional[int] = None):
-        """Step a single motor (A or B) directly — bypasses CoreXY mapping."""
+        """Step a single motor (A or B) directly — bypasses H-bot mapping."""
         if motor.lower() == 'a':
             self.step_both_motors(steps, 0, speed_percent)
         else:

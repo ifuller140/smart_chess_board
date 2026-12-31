@@ -2,7 +2,7 @@
 """
 Raw Motor Diagnostic Test — Bare-Metal Motor Movement.
 
-Tests individual motor stepping without CoreXY kinematics.
+Tests individual motor stepping without H-bot kinematics.
 This is the most fundamental diagnostic for motor issues:
   - Tests Motor A alone (both directions)
   - Tests Motor B alone (both directions)
@@ -38,7 +38,7 @@ class RawMotorTest(HardwareTest):
 
     @property
     def description(self) -> str:
-        return "Test individual motors directly (no CoreXY kinematics)"
+        return "Test individual motors directly (no H-bot kinematics)"
 
     def setup(self) -> bool:
         # This test opens its own pigpio connection straight to the same
@@ -150,7 +150,7 @@ class RawMotorTest(HardwareTest):
         """
         Step a single motor using DMA waves.
 
-        This bypasses CoreXY kinematics — we step Motor A or B directly.
+        This bypasses H-bot kinematics — we step Motor A or B directly.
         """
         import pigpio
 
@@ -225,7 +225,7 @@ class RawMotorTest(HardwareTest):
         direction_str = "FWD" if forward else "REV"
         print(f"    Both motors: {abs_steps} steps {direction_str}")
 
-        # Use CoreXY same-direction = Y movement (both motors same dir)
+        # Use H-bot same-direction = Y movement (both motors same dir)
         motor_steps = abs_steps if forward else -abs_steps
         try:
             self.stepper.move_xy(0, motor_steps, speed_percent=speed)

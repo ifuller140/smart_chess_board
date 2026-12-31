@@ -177,7 +177,7 @@ class StepperDriverNode(Node):
         self._pos_steps_b = 0          # signed motor B step accumulator
         self._frac_a = 0.0             # part-steps carried to the next tick
         self._frac_b = 0.0
-        # CoreXY: pos_x_steps = (A - B) / 2,  pos_y_steps = (A + B) / 2
+        # H-bot: pos_x_steps = (A - B) / 2,  pos_y_steps = (A + B) / 2
         # steps_per_mm calibration — overridden by pins.yaml if present
         self.declare_parameter('steps_per_mm', 5.0)
         self._steps_per_mm = float(self.get_parameter('steps_per_mm').value)
@@ -268,7 +268,7 @@ class StepperDriverNode(Node):
 
     def _publish_pose(self):
         """Publish current X/Y position in mm from step counters."""
-        # CoreXY forward kinematics:
+        # H-bot forward kinematics:
         #   pos_x = (steps_a - steps_b) / 2 / steps_per_mm
         #   pos_y = (steps_a + steps_b) / 2 / steps_per_mm
         if self._steps_per_mm <= 0:
@@ -356,7 +356,7 @@ class StepperDriverNode(Node):
 
         This is the core joystick loop:
         1. Ramp current velocity toward desired velocity (smooth accel/decel)
-        2. Convert Cartesian velocity to CoreXY motor velocities
+        2. Convert Cartesian velocity to H-bot motor velocities
         3. Generate a small DMA wave for this tick's worth of steps
         """
         if self.emergency_stop:
@@ -410,7 +410,7 @@ class StepperDriverNode(Node):
                 self._disable_motors()
             return
 
-        # --- CoreXY mapping ---
+        # --- H-bot mapping ---
         # Cartesian → motor velocities
         # +X (right): A+, B-   →  vel_a = vel_x + vel_y
         # +Y (up):    A+, B+   →  vel_b = vel_y - vel_x

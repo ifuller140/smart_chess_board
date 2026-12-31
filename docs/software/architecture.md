@@ -86,7 +86,7 @@ graph TB
 8. motion_planner_node creates pick-and-place sequence
          │
          ▼
-9. gantry_kinematics_node executes CoreXY motion
+9. gantry_kinematics_node executes H-bot motion
          │
          ▼
 10. servo_node engages/releases magnet

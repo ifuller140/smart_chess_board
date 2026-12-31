@@ -2,9 +2,9 @@
 
 > **Mechanical design, assembly instructions, and CAD file references.**
 
-## CoreXY Gantry Overview
+## H-bot Gantry Overview
 
-The gantry uses a CoreXY belt configuration for X/Y motion, with a servo-actuated Z-axis for the permanent magnet.
+The gantry uses an H-bot belt configuration for X/Y motion, with a servo-actuated Z-axis for the permanent magnet.
 
 ```
                         ┌─────── Motor A
@@ -46,7 +46,7 @@ The gantry uses a CoreXY belt configuration for X/Y motion, with a servo-actuate
 
 ---
 
-## CoreXY Belt Path
+## H-bot Belt Path
 
 ```
     Motor A (17,18,27,22)         Motor B (23,24,25,5)
@@ -69,7 +69,7 @@ The gantry uses a CoreXY belt configuration for X/Y motion, with a servo-actuate
        Idler                          Idler
 ```
 
-### CoreXY Motion Equations
+### H-bot Motion Equations
 ```
 To move in +X direction: Motor A + steps, Motor B + steps
 To move in +Y direction: Motor A + steps, Motor B - steps
@@ -187,7 +187,7 @@ Engineering drawings (`cad/exports/Engineering drawings/`, also as PDF in `cad/e
 
 3. **Belt Installation**
    - [ ] Install idler pulleys
-   - [ ] Route belts in CoreXY pattern
+   - [ ] Route belts in H-bot pattern
    - [ ] Adjust belt tension (slight deflection)
 
 4. **Carriage Assembly**

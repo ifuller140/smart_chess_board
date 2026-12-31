@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Shared file-lock mutex protecting the CoreXY stepper motor GPIO pins from
+Shared file-lock mutex protecting the H-bot stepper motor GPIO pins from
 concurrent access by more than one independent pigpio client.
 
 Production nodes (stepper_driver_node, homing_node) each hold a SHARED lock

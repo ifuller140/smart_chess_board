@@ -1,16 +1,16 @@
-# CoreXY Gantry System
+# H-bot Gantry System
 
 > **Motion system design, kinematics, and implementation details.**
 
 ## Overview
 
-The gantry uses a CoreXY belt configuration that converts rotational motion from two stepper motors into smooth X/Y movement. This design offers:
+The gantry uses an H-bot belt configuration that converts rotational motion from two stepper motors into smooth X/Y movement. This design offers:
 
 - Fast motion (both motors contribute to each axis)
 - Lightweight moving mass (motors are stationary)
 - Good precision with proper belt tension
 
-## CoreXY Kinematics
+## H-bot Kinematics
 
 ### Belt Path Diagram
 
@@ -41,7 +41,7 @@ The gantry uses a CoreXY belt configuration that converts rotational motion from
 
 > [!IMPORTANT]
 > Our physical layout: Motor A at bottom-left, Motor B at top-right.
-> This affects the kinematic equations compared to standard CoreXY.
+> This affects the kinematic equations compared to the standard H-bot equations.
 
 **Forward Kinematics** (Motor steps → Cartesian position):
 ```
@@ -262,7 +262,7 @@ self._pos_steps_b = 0  # Motor B step accumulator
 self._pos_steps_a += steps_a
 self._pos_steps_b += steps_b
 
-# Forward kinematics (CoreXY):
+# Forward kinematics (H-bot):
 # +X = A+, B-   →   pos_x = (A - B) / 2
 # +Y = A+, B+   →   pos_y = (A + B) / 2
 pos_x_mm = (self._pos_steps_a - self._pos_steps_b) / 2 / steps_per_mm

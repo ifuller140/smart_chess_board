@@ -52,7 +52,7 @@ python3 -m src.chess_hw_interface.chess_hw_interface.testing.test_runner --list
 | `--category gantry --subtest pulse` | Software pulse timing/jitter diagnostics |
 | `--category gantry --subtest motor_a motor_b` | Single-motor direction/torque checks |
 | `--category gantry --subtest lockstep` | Both motors sync — hardware validation |
-| `--category gantry --subtest corexy` | Verify axis mapping (+X/-X/+Y/-Y) |
+| `--category gantry --subtest hbot` | Verify axis mapping (+X/-X/+Y/-Y) |
 | `--category gantry --subtest diagonal_sync` | Diagonal motion — no X/Y wobble |
 | `--category gantry --subtest speed_sweep` | Identify stall speed ranges |
 | `--category gantry --subtest square_return` | Return-to-origin accuracy |
@@ -70,7 +70,7 @@ python3 -m src.chess_hw_interface.chess_hw_interface.testing.test_runner \
   --category gantry --subtest manual
 ```
 
-**CoreXY Motor Layout:**
+**H-bot Motor Layout:**
 - Motor A: Bottom-left (BCM 27 dir, 22 step)
 - Motor B: Top-right (BCM 6 dir, 5 step)
 

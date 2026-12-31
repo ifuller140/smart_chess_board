@@ -362,4 +362,4 @@ motion_planner_node:
 
 ---
 
-*See [corexy-gantry.md](corexy-gantry.md) for motion control details.*
+*See [hbot-gantry.md](hbot-gantry.md) for motion control details.*

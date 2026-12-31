@@ -2,7 +2,7 @@
 """
 Gantry Kinematics Node.
 
-Translates mm-based Cartesian goals into CoreXY motor step commands,
+Translates mm-based Cartesian goals into H-bot motor step commands,
 tracks actual position via step counting (subscribed from stepper driver),
 and serves the /gantry/move action used by the motion planner.
 

@@ -3,7 +3,7 @@
 <package format="3">
   <name>gantry_control</name>
   <version>0.0.1</version>
-  <description>Kinematics and motion planning for CoreXY Smart Chess Board</description>
+  <description>Kinematics and motion planning for H-bot Smart Chess Board</description>
   <maintainer email="ian@example.com">Ian</maintainer>
   <license>MIT</license>
 

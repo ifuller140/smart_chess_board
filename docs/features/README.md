@@ -10,7 +10,7 @@ This section contains detailed technical documentation for each major feature of
 
 | Document | Feature | Status |
 |----------|---------|--------|
-| [corexy-gantry.md](corexy-gantry.md) | CoreXY motion system | ✅ Implemented — needs on-hardware calibration |
+| [hbot-gantry.md](hbot-gantry.md) | H-bot motion system | ✅ Implemented — needs on-hardware calibration |
 | [moving-logic.md](moving-logic.md) | Collision-aware piece movement (BFS corner routing) | ✅ Implemented — needs real-board verification |
 | [vision-system.md](vision-system.md) | Camera calibration, perception stack, web interfaces | ✅ Implemented — needs on-hardware tuning |
 | [piece-detection.md](piece-detection.md) | Computer vision pipeline (early design) | 🗄️ Superseded by vision-system.md |
@@ -54,7 +54,7 @@ See [CLAUDE.md](../../CLAUDE.md#hardware-testing-suite) for full CLI reference.
 - [x] Camera image capture + calibration (`camera_node` implemented — intrinsic calibration still needs running on the Pi)
 
 ### Phase 2: Core Motion
-- [x] CoreXY kinematics (`gantry_kinematics_node`)
+- [x] H-bot kinematics (`gantry_kinematics_node`)
 - [x] Homing sequence
 - [x] Basic move commands (`MoveGantry` action)
 - [x] Collision-aware path planning (BFS corner routing in `motion_planner_node` — needs verification with real pieces on the board)

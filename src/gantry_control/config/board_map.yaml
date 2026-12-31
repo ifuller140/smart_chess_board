@@ -64,7 +64,7 @@ gantry_kinematics_node:
     x_max_mm: 290.0              # Maximum X travel from origin
     y_max_mm: 300.0              # Maximum Y travel from origin
     position_tolerance_mm: 0.5   # Arrival tolerance in mm
-    steps_per_mm: 5.0            # CoreXY: 200 steps/rev ÷ 40mm/rev = 5 steps/mm
+    steps_per_mm: 5.0            # H-bot: 200 steps/rev ÷ 40mm/rev = 5 steps/mm
     max_speed_mm_s: 60.0
     acceleration_mm_s2: 80.0
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Gantry hardware tests for CoreXY (A4988 + NEMA 11).
+Gantry hardware tests for H-bot (A4988 + NEMA 11).
 
 All tests exercise the REAL ROS system by publishing commands to
 /stepper/command and subscribing to /stepper/status and /limit_switch/*.
@@ -94,19 +94,19 @@ class GantryTestNode(Node):
         return False
 
     def move_x(self, steps: int, speed_pct: float = 35.0):
-        """Move X via CoreXY: A = +steps, B = -steps."""
+        """Move X via H-bot: A = +steps, B = -steps."""
         self.send_step_command(steps, -steps, speed_pct)
         time.sleep(0.05)  # Let message be delivered
         self.wait_for_idle()
 
     def move_y(self, steps: int, speed_pct: float = 35.0):
-        """Move Y via CoreXY: A = +steps, B = +steps."""
+        """Move Y via H-bot: A = +steps, B = +steps."""
         self.send_step_command(steps, steps, speed_pct)
         time.sleep(0.05)
         self.wait_for_idle()
 
     def move_xy(self, dx: int, dy: int, speed_pct: float = 35.0):
-        """Move diagonal via CoreXY."""
+        """Move diagonal via H-bot."""
         steps_a = dx + dy
         steps_b = dy - dx
         self.send_step_command(steps_a, steps_b, speed_pct)
@@ -371,13 +371,13 @@ class GantryMotorBTest(GantryTestBase):
 
 
 # ==================================================================
-# COREXY DIRECTION TEST
+# H-BOT DIRECTION TEST
 # ==================================================================
 
 
-class GantryCoreXYDirectionTest(GantryTestBase):
+class GantryHBotDirectionTest(GantryTestBase):
     """
-    Verify CoreXY axis mapping.
+    Verify H-bot axis mapping.
 
     After direction fix:
       +X (right): A CCW, B CW  → step_both(+steps, -steps)
@@ -388,7 +388,7 @@ class GantryCoreXYDirectionTest(GantryTestBase):
 
     @property
     def name(self) -> str:
-        return 'CoreXY Direction'
+        return 'H-bot Direction'
 
     @property
     def description(self) -> str:
@@ -603,7 +603,7 @@ class GantryFullTest(GantryTestBase):
 
     def get_steps(self) -> List[TestStep]:
         return [
-            TestStep('CoreXY directions', 'CXYD', self._run_corexy, False,
+            TestStep('H-bot directions', 'CXYD', self._run_hbot, False,
                      success_message='OK', failure_message='ERR'),
             TestStep('Speed sweep', 'SWEP', self._run_sweep, False,
                      success_message='OK', failure_message='ERR'),
@@ -615,7 +615,7 @@ class GantryFullTest(GantryTestBase):
                      'clock', 60.0, 'PASS', 'FAIL'),
         ]
 
-    def _run_corexy(self) -> bool:
+    def _run_hbot(self) -> bool:
         self._move_x(200, 35)
         self._move_x(-200, 35)
         self._move_y(200, 35)
@@ -654,7 +654,7 @@ class GantryLockstepTest(GantryTestBase):
     Lockstep motor test — both motors same DIR, same steps, single command.
 
     If this fails → hardware problem.
-    If this passes → the CoreXY sync is working.
+    If this passes → the H-bot sync is working.
     """
 
     @property
@@ -693,7 +693,7 @@ class GantryLockstepTest(GantryTestBase):
 
 class GantryDiagonalSyncTest(GantryTestBase):
     """
-    Pure diagonal CoreXY test — A and B step in one command for perfect diagonal.
+    Pure diagonal H-bot test — A and B step in one command for perfect diagonal.
 
     Tests that move_xy() produces clean 45° motion with no X/Y wobble.
     """

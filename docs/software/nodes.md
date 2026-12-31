@@ -436,7 +436,7 @@ Angles calibrated on real hardware via `code/test_z_servo.py`'s interactive swee
 
 ### gantry_kinematics_node
 
-**Purpose**: CoreXY kinematics — converts (x_mm, y_mm) goals into stepper motor step sequences via trapezoidal velocity profiles.
+**Purpose**: H-bot kinematics — converts (x_mm, y_mm) goals into stepper motor step sequences via trapezoidal velocity profiles.
 
 | Property | Value |
 |----------|-------|

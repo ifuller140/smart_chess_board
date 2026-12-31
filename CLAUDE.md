@@ -5,7 +5,7 @@
 
 ## Project Summary
 
-An automated chess board that plays physical chess against a human opponent. Uses a Raspberry Pi 4B running ROS 2 Humble to control a CoreXY gantry system with a permanent magnet for moving pieces. Computer vision detects board state and Stockfish calculates moves.
+An automated chess board that plays physical chess against a human opponent. Uses a Raspberry Pi 4B running ROS 2 Humble to control an H-bot gantry system with a permanent magnet for moving pieces. Computer vision detects board state and Stockfish calculates moves.
 
 ## Quick Start for Agents
 
@@ -50,7 +50,7 @@ smart_chess_board/
 | Component | Model | Purpose | Status |
 |-----------|-------|---------|--------|
 | Controller | Raspberry Pi 4B (4GB) | Main compute | ✅ Working |
-| Stepper Motors | NEMA 11 + A4988 (×2) | CoreXY gantry X/Y | ⚠️ Testing |
+| Stepper Motors | NEMA 11 + A4988 (×2) | H-bot gantry X/Y | ⚠️ Testing |
 | Z-Axis Servo | SG90 | Magnet lift | ⚠️ Testing |
 | Clock Servo | SG90 | Hits clock button | ⚠️ Testing |
 | Permanent Magnet | — | Piece pickup (servo-lowered) | ⚠️ Testing |
@@ -144,7 +144,7 @@ All node/logic implementation is complete (see `.agent/PROJECT_STATUS.md` for th
 | [docs/hardware/components.md](docs/hardware/components.md) | Component specs | Hardware questions |
 | [docs/software/architecture.md](docs/software/architecture.md) | System design | Understanding data flow |
 | [docs/software/nodes.md](docs/software/nodes.md) | Node reference | Modifying/adding nodes |
-| [docs/features/corexy-gantry.md](docs/features/corexy-gantry.md) | Motion system | Motion control work |
+| [docs/features/hbot-gantry.md](docs/features/hbot-gantry.md) | Motion system | Motion control work |
 | [docs/features/moving-logic.md](docs/features/moving-logic.md) | Piece movement planning | Collision avoidance |
 | [docs/features/vision-system.md](docs/features/vision-system.md) | Camera calibration, perception stack, web ports | All vision work |
 
