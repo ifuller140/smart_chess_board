@@ -1,6 +1,37 @@
 # Smart Chess Board
 
-An automated chess board that plays physical chess against a human opponent using computer vision, a CoreXY gantry system with a permanent magnet, and the Stockfish chess engine.
+A physical chess board that plays back. You move a piece and press the clock; a camera works out what you played, Stockfish picks a reply, and a magnet under the board drags its piece into place.
+
+<p align="center">
+  <img src="docs/images/timelapse.gif" alt="Time lapse of a game played against the board" width="360">
+  <br>
+  <em>Time lapse of a game against the board</em>
+</p>
+
+![The finished board set up for a game](docs/images/board.jpg)
+
+## How it works
+
+1. **You move**, then press your side of the clock.
+2. **The camera sees it.** The board image is compared with the one from before your move, and the changed squares are scored against every legal move.
+3. **Stockfish replies.**
+4. **The gantry plays it.** A carriage under the board raises a permanent magnet with a servo, routes around other pieces, and drags captured pieces off the board.
+5. **The clock is pressed for the robot** by a second servo, and it's your turn again.
+
+Everything runs on a Raspberry Pi 4B with ROS 2 Humble.
+
+## The build
+
+![CAD assembly showing the gantry, chess clock, and electronics tower](docs/images/cad-assembly.png)
+
+The motors drive an H-bot gantry inside an acrylic case. The chess clock sits on one side of the board, and a rear tower holds the Raspberry Pi, wiring, battery and camera.
+
+| Magnet carriage | Camera mount |
+|:---:|:---:|
+| <img src="docs/images/cad-magnet-carriage.png" alt="CAD model of the servo magnet lift on the gantry rail" width="420"> | <img src="docs/images/cad-camera-mount.png" alt="CAD model of the curved camera mount" width="360"> |
+| A servo lifts the magnet to grab a piece and lowers it to move freely | A curved arm holds the camera above and behind the board |
+
+CAD files are in [`cad/`](cad/).
 
 > **Agents / Claude Code**: Start with [`CLAUDE.md`](CLAUDE.md) for project context and guidelines.
 
@@ -26,14 +57,6 @@ ros2 run chess_ui chess_ui
 
 > **Always launch Chess OS when working with the board.** It is the single pane of glass for gantry control, calibration, vision, hardware state, and test execution.
 
-## Features
-
-- **Automated piece movement** via CoreXY gantry with permanent magnet
-- **Computer vision** for board state detection (FEN output)
-- **Stockfish integration** for move calculation
-- **ROS 2 architecture** for modular, reliable operation
-- **Chess OS** web dashboard (port 5000) — unified control for everything
-
 ## Documentation
 
 | Document | Description |
@@ -52,6 +75,8 @@ ros2 run chess_ui chess_ui
 | Controller | Raspberry Pi 4B (4GB+) | 1 |
 | Stepper Motors | NEMA 11 + A4988 Driver | 2 |
 | Servo Motor | SG90 | 2 (Z-axis + clock) |
+| Clock Display | TM1637 4-digit | 2 |
+| Motor Power | 12 V supply, separate from the Pi | 1 |
 | Permanent Magnet | — | 1 |
 | Camera | RPi Camera Module v2 or USB | 1 |
 | Limit Switches | Micro switch | 3 |
@@ -128,7 +153,7 @@ smart_chess_board/
 │   ├── chess_hw_interface/   # GPIO drivers + hardware tests + test_runner_node
 │   ├── chess_perception/     # Camera + board detection nodes
 │   ├── chess_logic/          # Stockfish + game state machine
-│   ├── gantry_control/       # CoreXY kinematics + motion planning
+│   ├── gantry_control/       # H-bot kinematics + motion planning
 │   ├── chess_interfaces/     # ROS 2 message/service/action definitions
 │   ├── chess_ui/             # Chess OS — web UI/control surface (main UI)
 │   └── launch/               # full_system_launch.py

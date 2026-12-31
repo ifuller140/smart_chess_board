@@ -186,3 +186,5 @@ cython_debug/
 *.slddrw.swar
 *.sldprt.swar
 *.sldasm.swar
+# Local videos and recordings (README copies live in docs/images/)
+media/
